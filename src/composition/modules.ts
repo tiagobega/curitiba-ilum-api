@@ -1,5 +1,7 @@
 import type { Container } from './container.js';
 import type { ModuleDefinition } from './module-definition.js';
+import { PavementQualityRepositoryPostgres } from '../modules/pavement/adapters/outbound/postgres/pavement-quality.repository.postgres.js';
+import { createPavement } from '../modules/pavement/pavement.module.js';
 // intelicity:module-imports
 // ^ `intelicity backend add module` insere os imports dos módulos logo acima deste marcador.
 //   Não remova os marcadores `intelicity:`: sem eles o comando não sabe onde escrever.
@@ -14,8 +16,18 @@ import type { ModuleDefinition } from './module-definition.js';
  */
 export function createModules(core: Container): readonly ModuleDefinition[] {
   core.logger.debug('modules.creating');
+  const pavement = createPavement({
+    // A base de origem e somente leitura (ADR 0001).
+    pavementQualityRepository: new PavementQualityRepositoryPostgres(
+      core.database,
+      core.environment.PAVEMENT_IBGE_CODE,
+    ),
+    clock: core.clock,
+    // intelicity:pavement-dependencies
+  });
   // intelicity:module-registrations
   return [
+    pavement,
     // intelicity:module-list
   ];
 }

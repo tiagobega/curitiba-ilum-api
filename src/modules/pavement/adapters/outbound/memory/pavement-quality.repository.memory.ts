@@ -1,0 +1,128 @@
+import type { Division } from '../../../domain/entities/division.entity.js';
+import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
+import {
+  emptyBandExtents,
+  type BandExtents,
+  type QualityBand,
+} from '../../../domain/value-objects/quality-band.vo.js';
+import type {
+  DivisionSystem,
+  QualityFilter,
+} from '../../../domain/value-objects/quality-filter.vo.js';
+import { ReferenceMonth } from '../../../domain/value-objects/reference-month.vo.js';
+
+/** Um trecho de 10 m e as divisoes onde ele esta. */
+export interface MemoryStretch {
+  readonly length: number;
+  readonly administrativeDivisionId: number | null;
+  readonly regionalDivisionId: number | null;
+}
+
+/** Um segmento de 100 m num mes de referencia, como a linha do fato com os seus trechos. */
+export interface MemorySegmentMonth {
+  readonly osmId: number;
+  readonly segmentId: number;
+  /** `AAAA-MM`. */
+  readonly month: string;
+  readonly band: QualityBand;
+  readonly street: string | null;
+  readonly stretches: readonly MemoryStretch[];
+}
+
+export interface MemoryPavementData {
+  readonly segments: readonly MemorySegmentMonth[];
+  readonly divisions: readonly Division[];
+}
+
+const STRETCH_DIVISION = {
+  administrative: 'administrativeDivisionId',
+  regional: 'regionalDivisionId',
+} as const satisfies Record<DivisionSystem, keyof MemoryStretch>;
+
+/** Implementacao em memoria: a dos testes, com o mesmo contrato observavel da do Postgres. */
+export class PavementQualityRepositoryMemory implements PavementQualityRepository {
+  constructor(private readonly data: MemoryPavementData = { segments: [], divisions: [] }) {}
+
+  listReferenceMonths(): Promise<readonly ReferenceMonth[]> {
+    const months = new Set(this.data.segments.map((segment) => segment.month));
+    return Promise.resolve([...months].map((month) => ReferenceMonth.parse(month)));
+  }
+
+  listDivisionsInUse(system: DivisionSystem): Promise<readonly Division[]> {
+    const byId = new Map(
+      this.data.divisions
+        .filter((division) => division.system === system)
+        .map((division) => [division.id, division]),
+    );
+    const result = new Map<number, Division>();
+    for (const segment of this.data.segments) {
+      for (const stretch of segment.stretches) {
+        let id = stretch[STRETCH_DIVISION[system]];
+        while (id !== null && !result.has(id)) {
+          const division = byId.get(id);
+          if (division === undefined) break;
+          result.set(id, division);
+          id = division.parentId;
+        }
+      }
+    }
+    return Promise.resolve([...result.values()]);
+  }
+
+  measureBandExtents(month: ReferenceMonth, filter: QualityFilter): Promise<BandExtents> {
+    const rows = this.data.segments.filter((segment) => segment.month === month.toString());
+    const streetLengths = new Map<string | null, number>();
+    for (const row of rows) {
+      streetLengths.set(row.street, (streetLengths.get(row.street) ?? 0) + lengthOf(row));
+    }
+    const administrative = this.withDescendants('administrative', filter.administrativeDivisionIds);
+    const regional = this.withDescendants('regional', filter.regionalDivisionIds);
+
+    const extents = emptyBandExtents();
+    for (const row of rows) {
+      if (filter.street !== undefined && row.street !== filter.street) continue;
+      const streetLength = streetLengths.get(row.street) ?? 0;
+      if (filter.streetLengthMin !== undefined && streetLength < filter.streetLengthMin) continue;
+      if (filter.streetLengthMax !== undefined && streetLength > filter.streetLengthMax) continue;
+      for (const stretch of row.stretches) {
+        if (!matches(administrative, stretch.administrativeDivisionId)) continue;
+        if (!matches(regional, stretch.regionalDivisionId)) continue;
+        extents[row.band] += stretch.length;
+      }
+    }
+    return Promise.resolve(extents);
+  }
+
+  /** As divisoes escolhidas e todas as descendentes; `undefined` quando nao ha filtro. */
+  private withDescendants(
+    system: DivisionSystem,
+    ids: readonly number[],
+  ): ReadonlySet<number> | undefined {
+    if (ids.length === 0) return undefined;
+    const selected = new Set(ids);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const division of this.data.divisions) {
+        if (
+          division.system === system &&
+          division.parentId !== null &&
+          selected.has(division.parentId) &&
+          !selected.has(division.id)
+        ) {
+          selected.add(division.id);
+          grew = true;
+        }
+      }
+    }
+    return selected;
+  }
+}
+
+function lengthOf(row: MemorySegmentMonth): number {
+  return row.stretches.reduce((sum, stretch) => sum + stretch.length, 0);
+}
+
+function matches(selected: ReadonlySet<number> | undefined, id: number | null): boolean {
+  return selected === undefined || (id !== null && selected.has(id));
+}

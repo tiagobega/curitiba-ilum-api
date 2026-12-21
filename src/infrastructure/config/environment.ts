@@ -57,6 +57,11 @@ const schema = z.object({
   BASIC_AUTH_PASSWORD: z.string().min(32),
   DATABASE_URL: z.string().min(1),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  // Cidade servida pelo modulo pavement: codigo IBGE de 7 digitos. O padrao e Curitiba.
+  PAVEMENT_IBGE_CODE: z
+    .string()
+    .regex(/^\d{7}$/, 'Use o codigo IBGE de 7 digitos.')
+    .default('4106902'),
 });
 
 export type Environment = z.infer<typeof schema>;

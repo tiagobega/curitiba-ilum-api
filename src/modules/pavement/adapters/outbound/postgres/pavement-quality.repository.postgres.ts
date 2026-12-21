@@ -1,0 +1,186 @@
+import type { PostgresDatabase } from '../../../../../infrastructure/persistence/postgres/connection.js';
+import type { Division } from '../../../domain/entities/division.entity.js';
+import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
+import {
+  emptyBandExtents,
+  type BandExtents,
+  type QualityBand,
+} from '../../../domain/value-objects/quality-band.vo.js';
+import type {
+  DivisionSystem,
+  QualityFilter,
+} from '../../../domain/value-objects/quality-filter.vo.js';
+import { ReferenceMonth } from '../../../domain/value-objects/reference-month.vo.js';
+
+/**
+ * A escala de `cor` na origem, conferida em `cor_texto`: 1 = Otimo ... 5 = Pessimo. O dicionario de
+ * dados diz o contrario; a compatibilizacao com o dominio mora so aqui (spec, "Faixas").
+ */
+const BAND_BY_COR: Readonly<Record<number, QualityBand>> = {
+  1: 'excellent',
+  2: 'good',
+  3: 'fair',
+  4: 'poor',
+  5: 'very_poor',
+};
+
+/** Tabela e colunas de cada sistema de divisao. Constantes: nunca vem da entrada. */
+const DIVISION_SOURCES: Readonly<
+  Record<
+    DivisionSystem,
+    { table: string; id: string; prefix: string; parent: string; segment: string }
+  >
+> = {
+  administrative: {
+    table: 'public.dim_div_adm',
+    id: 'div_adm_id',
+    prefix: 'div_adm',
+    parent: 'parent_adm_div_id',
+    segment: 'id_div_adm',
+  },
+  regional: {
+    table: 'public.dim_div_reg',
+    id: 'div_reg_id',
+    prefix: 'div_reg',
+    parent: 'parent_reg_div_id',
+    segment: 'id_div_reg',
+  },
+};
+
+const REFERENCE_MONTHS_SQL = `
+  SELECT DISTINCT to_char(f.data_filtro, 'YYYY-MM') AS month
+  FROM qualidade_pav.fato_rugosidade f
+  WHERE f.ibge_code = $1`;
+
+function divisionsInUseSql(system: DivisionSystem): string {
+  const d = DIVISION_SOURCES[system];
+  const columns = `d.${d.id} AS id, d.${d.prefix}_nome AS name, d.${d.prefix}_nickname AS nickname,
+      d.${d.prefix}_level AS level, d.${d.prefix}_group AS level_name, d.${d.parent} AS parent_id`;
+  return `
+  WITH RECURSIVE used AS (
+    SELECT DISTINCT s.${d.segment} AS id
+    FROM public.segmentos_10m s
+    WHERE s.ibge_code = $1 AND s.${d.segment} IS NOT NULL
+  ), tree AS (
+    SELECT ${columns} FROM ${d.table} d JOIN used u ON d.${d.id} = u.id
+    UNION
+    SELECT ${columns} FROM ${d.table} d JOIN tree t ON d.${d.id} = t.parent_id
+  )
+  SELECT id, name, nickname, level, level_name, parent_id FROM tree`;
+}
+
+function descendantsCte(name: string, system: DivisionSystem, parameter: string): string {
+  const d = DIVISION_SOURCES[system];
+  return `${name} AS (
+    SELECT d.${d.id} AS id FROM ${d.table} d WHERE d.${d.id} = ANY(${parameter}::bigint[])
+    UNION
+    SELECT d.${d.id} FROM ${d.table} d JOIN ${name} p ON d.${d.parent} = p.id
+  )`;
+}
+
+/**
+ * Parametros: $1 e $2 o codigo IBGE (um para cada tabela: os tipos da coluna diferem na origem), $3 o
+ * primeiro dia do mes, $4 e $5 as divisoes, $6 o logradouro, $7 e $8 a extensao do logradouro.
+ * A juncao usa (osm_id, segment_id), e nao a expressao concatenada do dicionario (ADR 0001).
+ */
+function bandExtentsSql(filtersStreetLength: boolean): string {
+  return `
+  WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
+  ${descendantsCte('reg', 'regional', '$5')},
+  measured AS (
+    SELECT f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg
+    FROM qualidade_pav.fato_rugosidade f
+    JOIN public.segmentos_10m s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1 AND s.ibge_code = $2 AND f.data_filtro = $3::date
+      -- Fora da escala nao entra em numero nenhum, nem na extensao do logradouro (spec, "Faixas").
+      AND f.cor BETWEEN 1 AND 5
+  )${
+    filtersStreetLength
+      ? `,
+  streets AS (
+    SELECT osm_name, SUM(length) AS street_length FROM measured GROUP BY osm_name
+  )`
+      : ''
+  }
+  SELECT m.cor, SUM(m.length) AS meters
+  FROM measured m${
+    filtersStreetLength ? ' JOIN streets st ON st.osm_name IS NOT DISTINCT FROM m.osm_name' : ''
+  }
+  WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
+    AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
+    AND ($6::text IS NULL OR m.osm_name = $6::text)${
+      filtersStreetLength
+        ? `
+    AND ($7::float8 IS NULL OR st.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR st.street_length <= $8::float8)`
+        : ''
+    }
+  GROUP BY m.cor`;
+}
+
+interface DivisionRow {
+  id: string | number;
+  name: string | null;
+  nickname: string | null;
+  level: string | number | null;
+  level_name: string | null;
+  parent_id: string | number | null;
+}
+
+/** Le a base de qualidade do pavimento de uma cidade, sem escrever nela (ADR 0001). */
+export class PavementQualityRepositoryPostgres implements PavementQualityRepository {
+  constructor(
+    private readonly database: PostgresDatabase,
+    private readonly ibgeCode: string,
+  ) {}
+
+  async listReferenceMonths(): Promise<readonly ReferenceMonth[]> {
+    const { rows } = await this.database
+      .executor()
+      .query<{ month: string }>(REFERENCE_MONTHS_SQL, [this.ibgeCode]);
+    return rows.map((row) => ReferenceMonth.parse(row.month));
+  }
+
+  async listDivisionsInUse(system: DivisionSystem): Promise<readonly Division[]> {
+    const { rows } = await this.database
+      .executor()
+      .query<DivisionRow>(divisionsInUseSql(system), [this.ibgeCode]);
+    return rows.map((row) => ({
+      system,
+      id: Number(row.id),
+      name: row.name ?? '',
+      nickname: row.nickname,
+      level: row.level === null ? 0 : Number(row.level),
+      levelName: row.level_name,
+      parentId: row.parent_id === null ? null : Number(row.parent_id),
+    }));
+  }
+
+  async measureBandExtents(month: ReferenceMonth, filter: QualityFilter): Promise<BandExtents> {
+    const filtersStreetLength =
+      filter.streetLengthMin !== undefined || filter.streetLengthMax !== undefined;
+    const { rows } = await this.database
+      .executor()
+      .query<{ cor: number | null; meters: string | number | null }>(
+        bandExtentsSql(filtersStreetLength),
+        [
+          this.ibgeCode,
+          this.ibgeCode,
+          month.firstDay(),
+          filter.administrativeDivisionIds,
+          filter.regionalDivisionIds,
+          filter.street ?? null,
+          ...(filtersStreetLength
+            ? [filter.streetLengthMin ?? null, filter.streetLengthMax ?? null]
+            : []),
+        ],
+      );
+    const extents = emptyBandExtents();
+    for (const row of rows) {
+      const band = row.cor === null ? undefined : BAND_BY_COR[row.cor];
+      // `cor` fora de 1-5 nao entra em numero nenhum (spec, "Faixas").
+      if (band !== undefined) extents[band] += Number(row.meters ?? 0);
+    }
+    return extents;
+  }
+}

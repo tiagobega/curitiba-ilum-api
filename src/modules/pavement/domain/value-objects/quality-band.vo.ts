@@ -1,0 +1,32 @@
+/**
+ * As cinco faixas de qualidade (RN-01), da melhor para a pior. A ordem e regra: o indice e o nivel
+ * usado para medir mudanca de faixa (RN-17).
+ */
+export const QUALITY_BANDS = ['excellent', 'good', 'fair', 'poor', 'very_poor'] as const;
+
+export type QualityBand = (typeof QUALITY_BANDS)[number];
+
+/** O nome de cada faixa como o painel mostra. */
+export const QUALITY_BAND_LABELS: Readonly<Record<QualityBand, string>> = {
+  excellent: 'Ótimo',
+  good: 'Bom',
+  fair: 'Regular',
+  poor: 'Ruim',
+  very_poor: 'Péssimo',
+};
+
+/** Os agrupamentos de faixas (RN-03): positiva = Otimo + Bom, critica = Ruim + Pessimo. */
+export const QUALITY_GROUPS = {
+  positive: ['excellent', 'good'],
+  fair: ['fair'],
+  critical: ['poor', 'very_poor'],
+} as const satisfies Readonly<Record<string, readonly QualityBand[]>>;
+
+export type QualityGroup = keyof typeof QUALITY_GROUPS;
+
+/** Extensao, em metros, de cada faixa. Faixa sem segmento vale zero, nunca falta. */
+export type BandExtents = Readonly<Record<QualityBand, number>>;
+
+export function emptyBandExtents(): Record<QualityBand, number> {
+  return { excellent: 0, good: 0, fair: 0, poor: 0, very_poor: 0 };
+}
