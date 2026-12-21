@@ -10,6 +10,8 @@ services:
       - '127.0.0.1:3100:3000'
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/curitiba_ilum_api?options=-c%20default_transaction_read_only%3Don
+      # Vira `servers` no OpenAPI: o conector do InteliLens tira a URL base dali.
+      OPENAPI_SERVER_URL: http://localhost:3100
     depends_on:
       postgres:
         condition: service_healthy

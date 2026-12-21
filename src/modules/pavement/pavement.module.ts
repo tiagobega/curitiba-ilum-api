@@ -1,6 +1,6 @@
 import type { Clock } from '../../core/contracts/clock.js';
-import { DescribePavementPanelUseCase } from './application/describe-pavement-panel.usecase.js';
 import { ListDivisionsUseCase } from './application/list-divisions.usecase.js';
+import { ListReferenceMonthsUseCase } from './application/list-reference-months.usecase.js';
 import { SummarizeQualityUseCase } from './application/summarize-quality.usecase.js';
 // intelicity:usecase-imports
 import { pavementHttp } from './adapters/inbound/http/pavement.http.js';
@@ -20,10 +20,7 @@ export interface PavementDependencies {
 
 function createUseCases(deps: PavementDependencies) {
   return {
-    describePavementPanel: new DescribePavementPanelUseCase(
-      deps.pavementQualityRepository,
-      deps.clock,
-    ),
+    listReferenceMonths: new ListReferenceMonthsUseCase(deps.pavementQualityRepository, deps.clock),
     listDivisions: new ListDivisionsUseCase(deps.pavementQualityRepository),
     summarizeQuality: new SummarizeQualityUseCase(deps.pavementQualityRepository, deps.clock),
     // intelicity:usecases

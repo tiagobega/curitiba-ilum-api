@@ -12,11 +12,13 @@ classifica segmentos, porque a faixa já vem da origem. O comportamento está em
 
 | Rota | Entrada | O que faz |
 | --- | --- | --- |
-| `GET /v1/pavement/meta` | `pavement.describe-pavement-panel` | meses, mês padrão, faixas, níveis de divisão e bases disponíveis |
-| `GET /v1/pavement/divisions` | `pavement.list-divisions` | divisões de um sistema, com o pai, para o filtro em cascata |
-| `GET /v1/pavement/summary` | `pavement.summarize-quality` | cartões e distribuição por faixa, com a variação contra o mês anterior |
+| `GET /v1/pavement/months` | `pavement.list-reference-months` | meses com dados e o mês padrão (opções do filtro `month`) |
+| `GET /v1/pavement/divisions` | `pavement.list-divisions` | divisões de um sistema, com o nome da divisão acima (opções dos filtros de divisão) |
+| `GET /v1/pavement/bands` | `pavement.list-band-shares` | uma linha por faixa: metros, % e variação em p.p. |
+| `GET /v1/pavement/indicators` | `pavement.list-quality-indicators` | uma linha por cartão de resumo, com variação e leitura (melhora/piora) |
 
-Todas exigem Basic Auth (`AUTHENTICATED`).
+Todas respondem em linhas (`data`), para o conector OpenAPI do InteliLens (`.specs/pavement.md`,
+"Contrato com o InteliLens"). Todas exigem Basic Auth (`AUTHENTICATED`).
 
 ## Dependências
 

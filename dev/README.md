@@ -15,8 +15,26 @@ docker compose -f docker-compose.yml -f dev/compose.dev.yml --profile deps \
 A API fica em `http://localhost:3100` (a 3000 é do InteliLens) e a documentação em `/docs`:
 
 ```bash
-curl -u "$BASIC_AUTH_USERNAME:$BASIC_AUTH_PASSWORD" localhost:3100/v1/pavement/summary
+curl -u "$BASIC_AUTH_USERNAME:$BASIC_AUTH_PASSWORD" "localhost:3100/v1/pavement/bands?administrative_division=BATEL"
 ```
+
+## No InteliLens
+
+Com o InteliLens da branch `dev` rodando em `http://localhost:3000`, cadastre um conector no projeto:
+
+| Campo | Valor |
+| --- | --- |
+| Endereço da OpenAPI | `http://localhost:3100/docs/json` |
+| URL base | vem do `servers` do spec: `http://localhost:3100` |
+| Autenticação | Basic, com `BASIC_AUTH_USERNAME` e `BASIC_AUTH_PASSWORD` do `.env` |
+
+Rotas para o painel: `/v1/pavement/indicators` (cartões, uma linha por `indicator`),
+`/v1/pavement/bands` (distribuição por faixa), e `/v1/pavement/months` e `/v1/pavement/divisions`
+como opções dos filtros `month`, `administrative_division` e `regional_division`. Todas respondem
+em `data[*]`.
+
+Fora de `STAGE=DEV`, o `/docs` exige login próprio (`DOCS_USER`), e o InteliLens importa o spec sem
+credencial: nesses ambientes, envie o arquivo `docs/openapi.json` no cadastro do conector.
 
 O seed apaga e recria as tabelas de origem: rode de novo quando quiser voltar ao estado inicial. Nunca
 aponte esse script para a base real.

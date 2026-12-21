@@ -16,8 +16,8 @@ describe('summarizeQuality', () => {
       null,
     );
     expect(summary.evaluatedMeters).toBe(200);
-    expect(summary.bands.good).toEqual({ meters: 100, sharePct: 50 });
-    expect(summary.bands.fair).toEqual({ meters: 0, sharePct: 0 });
+    expect(summary.bands.good).toEqual({ meters: 100, sharePct: 50, sharePctChangePp: null });
+    expect(summary.bands.fair).toEqual({ meters: 0, sharePct: 0, sharePctChangePp: null });
     expect(summary.groups.positive).toEqual({ meters: 100, sharePct: 50, sharePctChangePp: null });
     expect(summary.groups.critical).toEqual({ meters: 100, sharePct: 50, sharePctChangePp: null });
   });

@@ -5,14 +5,14 @@
  * modulo publica. Nunca entidade, porta ou adapter: eles ficam dentro do modulo.
  */
 export type {
-  DescribePavementPanelOutput,
-  DescribePavementPanelUseCase,
-} from './application/describe-pavement-panel.usecase.js';
-export type {
   ListDivisionsInput,
   ListDivisionsOutput,
   ListDivisionsUseCase,
 } from './application/list-divisions.usecase.js';
+export type {
+  ListReferenceMonthsOutput,
+  ListReferenceMonthsUseCase,
+} from './application/list-reference-months.usecase.js';
 export type {
   SummarizeQualityInput,
   SummarizeQualityOutput,

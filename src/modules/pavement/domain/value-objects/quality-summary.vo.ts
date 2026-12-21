@@ -7,13 +7,11 @@ import {
 } from './quality-band.vo.js';
 import type { ReferenceMonth } from './reference-month.vo.js';
 
-export interface BandShare {
+/** A parcela de uma faixa ou de um grupo de faixas no recorte. */
+export interface Share {
   readonly meters: number;
   /** % da extensao avaliada do recorte (RN-06); nulo sem extensao avaliada. */
   readonly sharePct: number | null;
-}
-
-export interface GroupShare extends BandShare {
   /** Variacao em pontos percentuais contra o mes anterior (RN-07); nula sem base de comparacao. */
   readonly sharePctChangePp: number | null;
 }
@@ -26,15 +24,15 @@ export interface QualitySummary {
   readonly evaluatedMeters: number;
   /** Variacao em % da extensao avaliada (RN-07); nula sem base de comparacao. */
   readonly evaluatedMetersChangePct: number | null;
-  readonly bands: Readonly<Record<QualityBand, BandShare>>;
-  readonly groups: Readonly<Record<QualityGroup, GroupShare>>;
+  readonly bands: Readonly<Record<QualityBand, Share>>;
+  readonly groups: Readonly<Record<QualityGroup, Share>>;
 }
 
 function total(extents: BandExtents): number {
   return QUALITY_BANDS.reduce((sum, band) => sum + extents[band], 0);
 }
 
-function share(meters: number, evaluated: number): number | null {
+function percentOf(meters: number, evaluated: number): number | null {
   return evaluated > 0 ? (meters / evaluated) * 100 : null;
 }
 
@@ -54,31 +52,33 @@ export function summarizeQuality(
   const previousEvaluated = previous === null ? 0 : total(previous.extents);
   const comparable = previous !== null && previousEvaluated > 0;
 
+  const shareOf = (meters: number, previousMeters: number): Share => {
+    const sharePct = percentOf(meters, evaluated);
+    const previousSharePct = comparable ? percentOf(previousMeters, previousEvaluated) : null;
+    return {
+      meters,
+      sharePct,
+      sharePctChangePp:
+        sharePct !== null && previousSharePct !== null ? sharePct - previousSharePct : null,
+    };
+  };
+
   const bands = Object.fromEntries(
     QUALITY_BANDS.map((band) => [
       band,
-      { meters: current.extents[band], sharePct: share(current.extents[band], evaluated) },
+      shareOf(current.extents[band], previous?.extents[band] ?? 0),
     ]),
-  ) as Record<QualityBand, BandShare>;
+  ) as Record<QualityBand, Share>;
 
   const groups = Object.fromEntries(
-    (Object.keys(QUALITY_GROUPS) as QualityGroup[]).map((group) => {
-      const meters = groupMeters(current.extents, group);
-      const sharePct = share(meters, evaluated);
-      const previousSharePct = comparable
-        ? share(groupMeters(previous.extents, group), previousEvaluated)
-        : null;
-      return [
-        group,
-        {
-          meters,
-          sharePct,
-          sharePctChangePp:
-            sharePct !== null && previousSharePct !== null ? sharePct - previousSharePct : null,
-        },
-      ];
-    }),
-  ) as Record<QualityGroup, GroupShare>;
+    (Object.keys(QUALITY_GROUPS) as QualityGroup[]).map((group) => [
+      group,
+      shareOf(
+        groupMeters(current.extents, group),
+        previous === null ? 0 : groupMeters(previous.extents, group),
+      ),
+    ]),
+  ) as Record<QualityGroup, Share>;
 
   return {
     month: current.month,

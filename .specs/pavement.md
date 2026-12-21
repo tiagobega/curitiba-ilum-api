@@ -37,41 +37,59 @@ número. Condição positiva = Ótimo + Bom; condição crítica = Ruim + Péssi
 O mês `AAAA-MM` fica disponível no dia 3 do mês seguinte, no fuso de São Paulo. O **mês padrão** é o
 mais recente com dados que já esteja consolidado; se nenhum estiver, é o mais recente com dados.
 
+### Contrato com o InteliLens
+
+O InteliLens não conhece esta API: ele importa o OpenAPI (`/docs/json`) como conector e liga widgets
+e filtros às rotas pelo spec (`docs/v2/PLANO-V2.md` §4.4 do InteliLens). Por isso:
+
+- toda rota devolve **linhas** em `data` (o InteliLens só agrupa e soma no navegador; percentual e
+  variação já vêm calculados por linha);
+- filtros de divisão vão pelo **nome**, que é o valor que o filtro de seleção mostra e devolve;
+- as opções de cada filtro vêm de uma rota em linhas (`/months`, `/divisions`);
+- categorias são `enum` (`band`, `label`, `indicator`, `unit`, `assessment`) e todo campo e
+  parâmetro tem `description`, que vira rótulo e ajuda no InteliLens;
+- o spec traz `servers` (`OPENAPI_SERVER_URL`), de onde o InteliLens tira a URL base.
+
 ### Filtros (RF-COM-02, 03, 05, 06)
 
 Todos os números respeitam os mesmos filtros:
 
-- `month`: mês de referência; ausente, o mês padrão;
-- `administrative_division_id` e `regional_division_id`: uma ou mais divisões; cada uma inclui as
-  suas descendentes na hierarquia;
+- `month`: mês de referência (`AAAA-MM`); ausente, o mês padrão;
+- `administrative_division` e `regional_division`: o nome de uma divisão, de qualquer nível, sem
+  diferenciar caixa e acento; inclui as divisões dentro dela. Nome que a cidade não tem é recusado
+  (422 `UNKNOWN_DIVISION`), em vez de virar "todas" ou "nenhuma";
 - `street`: nome exato do logradouro;
 - `street_length_min` e `street_length_max`: extensão do logradouro (RN-10), em metros, que é a
   soma dos segmentos com o mesmo nome na cidade, no mês de referência.
 
 ### Entradas da fase 1
 
-1. **Descrição do painel** (`/v1/pavement/meta`): meses com dados, mês padrão, faixas, os dois
-   sistemas de divisão com seus níveis e quais bases existem para esta cidade. Tempo percorrido,
-   detecções, recapeamentos e classificação viária não existem na base de Curitiba e vêm como
-   indisponíveis, para o painel não mostrar esses elementos (RN-11).
-2. **Divisões** (`/v1/pavement/divisions`): as divisões de um sistema (`administrative` ou
-   `regional`) usadas pelos segmentos da cidade, com as ancestrais, para montar o filtro em cascata.
-   A lista não é paginada: é limitada pela geografia da cidade (centenas de linhas, não milhões).
-3. **Resumo** (`/v1/pavement/summary`): extensão avaliada, extensão e % de cada faixa e dos três
-   grupos (positiva, regular, crítica), com a variação em relação ao mês imediatamente anterior
-   (RF-VG-02 a 05, RN-06, RN-07).
+1. **Meses** (`/v1/pavement/months`): uma linha por mês com dados, do mais recente ao mais antigo,
+   com o mês padrão marcado (RN-04). São as opções do filtro `month`.
+2. **Divisões** (`/v1/pavement/divisions`): uma linha por divisão de um sistema (`administrative` ou
+   `regional`) usada pelos segmentos da cidade, com as ancestrais e o nome da divisão acima, para a
+   cascata. Não é paginada: é limitada pela geografia da cidade (centenas de linhas, não milhões).
+3. **Faixas** (`/v1/pavement/bands`): uma linha por faixa, com metros, % da extensão avaliada e
+   variação em p.p. contra o mês anterior (RF-VG-05, RN-06, RN-07).
+4. **Indicadores** (`/v1/pavement/indicators`): uma linha por cartão de resumo (metros avaliados,
+   Ótimo + Bom, Regular, Ruim + Péssimo), com valor, variação e se ela é melhora ou piora
+   (RF-VG-02 a 04). A variação que aparece como 0,0 é `unchanged`, nunca melhora nem piora.
+
+Tempo percorrido, detecções, recapeamentos e classificação viária não têm rota: não há fonte para
+Curitiba (RN-11).
 
 ## Exemplos de aceitação
 
 | Dado que | Quando | Então |
 | --- | --- | --- |
-| hoje é 2 de dezembro de 2026 e há dados até 2026-11 | peço a descrição | o mês padrão é 2026-10 |
-| hoje é 3 de dezembro de 2026 e há dados até 2026-11 | peço a descrição | o mês padrão é 2026-11 |
+| hoje é 2 de dezembro de 2026 e há dados até 2026-11 | peço os meses | o mês padrão é 2026-10 |
+| hoje é 3 de dezembro de 2026 e há dados até 2026-11 | peço os meses | o mês padrão é 2026-11 |
 | um segmento Bom de 100 m e um Péssimo de 100 m em 2026-11 | peço o resumo de 2026-11 | avaliados = 200 m; Bom = 50,0%; crítica = 50,0% |
-| crítica foi de 30,0% em 2026-10 para 28,0% em 2026-11 | peço o resumo de 2026-11 | variação da crítica = −2,0 p.p. |
+| crítica foi de 30,0% em 2026-10 para 28,0% em 2026-11 | peço os indicadores de 2026-11 | crítica: −2,0 p.p., `improved` |
 | não há dados em 2026-10 | peço o resumo de 2026-11 | as variações vêm nulas, nunca zero |
 | um segmento com 6 trechos no bairro A e 4 no bairro B | filtro o bairro A | conta só 60 m desse segmento |
-| filtro uma regional | peço o resumo | entram os segmentos de todos os bairros dessa regional |
+| filtro `administrative_division=Cidade` | peço o resumo | entram os segmentos de todos os bairros dela |
+| filtro um nome que a cidade não tem | peço o resumo | erro 422 `UNKNOWN_DIVISION` |
 | peço um mês sem dados | peço o resumo | erro 404 `REFERENCE_MONTH_NOT_AVAILABLE` |
 | a soma das cinco faixas | qualquer filtro | é igual à extensão avaliada (RF-COM-01) |
 

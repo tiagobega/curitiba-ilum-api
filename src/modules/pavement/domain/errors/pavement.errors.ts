@@ -1,4 +1,5 @@
-import { NotFoundError } from '../../../../core/errors/application-error.js';
+import { NotFoundError, ValidationError } from '../../../../core/errors/application-error.js';
+import type { DivisionSystem } from '../value-objects/quality-filter.vo.js';
 import type { ReferenceMonth } from '../value-objects/reference-month.vo.js';
 
 /** O mes pedido nao tem dados para esta cidade. */
@@ -16,5 +17,14 @@ export class NoPavementDataError extends NotFoundError {
 
   constructor() {
     super('No pavement quality data for this city.');
+  }
+}
+
+/** O filtro pede uma divisao que a cidade nao tem. */
+export class UnknownDivisionError extends ValidationError {
+  override readonly code = 'UNKNOWN_DIVISION';
+
+  constructor(system: DivisionSystem, name: string) {
+    super(`No ${system} division named "${name}" in this city.`);
   }
 }

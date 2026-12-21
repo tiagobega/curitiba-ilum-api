@@ -1,15 +1,18 @@
 import { PavementQualityRepositoryMemory } from '../../../../../../src/modules/pavement/adapters/outbound/memory/pavement-quality.repository.memory.js';
-import { describePavementPanelController } from '../../../../../../src/modules/pavement/adapters/inbound/http/describe-pavement-panel/describe-pavement-panel.controller.js';
+import { listBandSharesController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-band-shares/list-band-shares.controller.js';
+import { listBandSharesQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-band-shares/list-band-shares.dto.js';
 import { listDivisionsController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-divisions/list-divisions.controller.js';
-import { summarizeQualityController } from '../../../../../../src/modules/pavement/adapters/inbound/http/summarize-quality/summarize-quality.controller.js';
-import { summarizeQualityQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/summarize-quality/summarize-quality.dto.js';
-import { DescribePavementPanelUseCase } from '../../../../../../src/modules/pavement/application/describe-pavement-panel.usecase.js';
+import { listQualityIndicatorsController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-quality-indicators/list-quality-indicators.controller.js';
+import { listQualityIndicatorsQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-quality-indicators/list-quality-indicators.dto.js';
+import { listReferenceMonthsController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-reference-months/list-reference-months.controller.js';
 import { ListDivisionsUseCase } from '../../../../../../src/modules/pavement/application/list-divisions.usecase.js';
+import { ListReferenceMonthsUseCase } from '../../../../../../src/modules/pavement/application/list-reference-months.usecase.js';
 import { SummarizeQualityUseCase } from '../../../../../../src/modules/pavement/application/summarize-quality.usecase.js';
 import { fixtureMemoryData } from '../../../pavement-fixture.js';
 
 const repository = new PavementQualityRepositoryMemory(fixtureMemoryData());
 const clock = { now: () => new Date('2026-12-21T12:00:00-03:00') };
+const summarizeQuality = new SummarizeQualityUseCase(repository, clock);
 const request = <Query>(query: Query) => ({
   params: undefined,
   query,
@@ -18,100 +21,189 @@ const request = <Query>(query: Query) => ({
   requestId: 'request-1',
 });
 
-describe('pavement.summarize-quality', () => {
-  const route = summarizeQualityController({
-    summarizeQuality: new SummarizeQualityUseCase(repository, clock),
-  });
-
-  it('parses repeated and comma separated division ids', () => {
-    expect(
-      summarizeQualityQuery.parse({ administrative_division_id: ['11', '12,13'] })
-        .administrative_division_id,
-    ).toEqual([11, 12, 13]);
-    expect(summarizeQualityQuery.parse({}).regional_division_id).toEqual([]);
-    expect(summarizeQualityQuery.safeParse({ administrative_division_id: 'abc' }).success).toBe(
-      false,
-    );
-    expect(summarizeQualityQuery.safeParse({ month: '2026-13' }).success).toBe(false);
-    expect(summarizeQualityQuery.safeParse({ unknown: '1' }).success).toBe(false);
-  });
-
-  it('answers snake_case, rounded as RN-12 asks', async () => {
-    const query = summarizeQualityQuery.parse({
-      administrative_division_id: '11',
-      month: '2026-11',
+describe('pavement.list-reference-months', () => {
+  it('answers one row per month, newest first, flagging the default one', async () => {
+    const route = listReferenceMonthsController({
+      listReferenceMonths: new ListReferenceMonthsUseCase(repository, clock),
     });
-    const response = await route.handle(request(query));
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      month: '2026-11',
-      previous_month: '2026-10',
-      evaluated: { meters: 110, change_pct: 0 },
-      bands: [
-        { band: 'excellent', meters: 0, share_pct: 0 },
-        { band: 'good', meters: 60, share_pct: 54.5 },
-        { band: 'fair', meters: 50, share_pct: 45.5 },
-        { band: 'poor', meters: 0, share_pct: 0 },
-        { band: 'very_poor', meters: 0, share_pct: 0 },
-      ],
-      groups: {
-        positive: { meters: 60, share_pct: 54.5, share_pct_change_pp: 54.5 },
-        fair: { meters: 50, share_pct: 45.5, share_pct_change_pp: 0 },
-        critical: { meters: 0, share_pct: 0, share_pct_change_pp: -54.5 },
-      },
-    });
-  });
-
-  it('passes street filters through', async () => {
-    const query = summarizeQualityQuery.parse({
-      street: 'Rua A',
-      street_length_min: '50',
-      street_length_max: '150',
-    });
-    const response = await route.handle(request(query));
-    expect(response.body).toMatchObject({ evaluated: { meters: 100 } });
-  });
-});
-
-describe('pavement.describe-pavement-panel', () => {
-  it('describes the panel in snake_case', async () => {
-    const route = describePavementPanelController({
-      describePavementPanel: new DescribePavementPanelUseCase(repository, clock),
-    });
-    const response = await route.handle(request({}));
-    expect(response.body).toMatchObject({
-      reference_months: ['2026-11', '2026-10', '2026-08'],
+    expect((await route.handle(request({}))).body).toEqual({
       default_month: '2026-11',
-      datasets: { fleet_time: false, detections: false, resurfacing: false, road_class: false },
+      data: [
+        { month: '2026-11', first_day: '2026-11-01', is_default: true },
+        { month: '2026-10', first_day: '2026-10-01', is_default: false },
+        { month: '2026-08', first_day: '2026-08-01', is_default: false },
+      ],
     });
   });
 });
 
 describe('pavement.list-divisions', () => {
-  it('lists the divisions of the requested system with their parent', async () => {
+  it('answers one row per division, with the parent name for cascades', async () => {
     const route = listDivisionsController({ listDivisions: new ListDivisionsUseCase(repository) });
     const response = await route.handle(request({ system: 'administrative' as const }));
     expect(response.body).toEqual({
       system: 'administrative',
-      items: [
+      data: [
         {
-          id: 10,
           name: 'Cidade',
           nickname: null,
           level: 1,
           level_name: 'Município',
+          parent_name: null,
+          id: 10,
           parent_id: null,
         },
         {
-          id: 11,
           name: 'Bom Retiro',
           nickname: null,
           level: 2,
           level_name: 'Bairro',
+          parent_name: 'Cidade',
+          id: 11,
           parent_id: 10,
         },
-        { id: 12, name: 'Centro', nickname: null, level: 2, level_name: 'Bairro', parent_id: 10 },
+        {
+          name: 'Centro',
+          nickname: null,
+          level: 2,
+          level_name: 'Bairro',
+          parent_name: 'Cidade',
+          id: 12,
+          parent_id: 10,
+        },
+      ],
+    });
+  });
+});
+
+describe('pavement.list-band-shares', () => {
+  const route = listBandSharesController({ summarizeQuality });
+
+  it('refuses unknown or malformed parameters', () => {
+    expect(listBandSharesQuery.safeParse({ month: '2026-13' }).success).toBe(false);
+    expect(listBandSharesQuery.safeParse({ administrative_division_id: '11' }).success).toBe(false);
+    expect(listBandSharesQuery.safeParse({ street_length_min: '-1' }).success).toBe(false);
+  });
+
+  it('answers one row per band, rounded as RN-12 asks', async () => {
+    const query = listBandSharesQuery.parse({
+      administrative_division: 'Bom Retiro',
+      month: '2026-11',
+    });
+    expect((await route.handle(request(query))).body).toEqual({
+      month: '2026-11',
+      previous_month: '2026-10',
+      data: [
+        {
+          band: 'excellent',
+          label: 'Ótimo',
+          rank: 1,
+          color: '#3a7d4c',
+          meters: 0,
+          share_pct: 0,
+          share_pct_change_pp: 0,
+        },
+        {
+          band: 'good',
+          label: 'Bom',
+          rank: 2,
+          color: '#8fcf8a',
+          meters: 60,
+          share_pct: 54.5,
+          share_pct_change_pp: 54.5,
+        },
+        {
+          band: 'fair',
+          label: 'Regular',
+          rank: 3,
+          color: '#ecd25e',
+          meters: 50,
+          share_pct: 45.5,
+          share_pct_change_pp: 0,
+        },
+        {
+          band: 'poor',
+          label: 'Ruim',
+          rank: 4,
+          color: '#e5917f',
+          meters: 0,
+          share_pct: 0,
+          share_pct_change_pp: -54.5,
+        },
+        {
+          band: 'very_poor',
+          label: 'Péssimo',
+          rank: 5,
+          color: '#a3302e',
+          meters: 0,
+          share_pct: 0,
+          share_pct_change_pp: 0,
+        },
+      ],
+    });
+  });
+
+  it('passes street filters through', async () => {
+    const query = listBandSharesQuery.parse({
+      street: 'Rua A',
+      street_length_min: '50',
+      street_length_max: '150',
+    });
+    const body = (await route.handle(request(query))).body as {
+      data: { meters: number }[];
+    };
+    expect(body.data.reduce((sum, row) => sum + row.meters, 0)).toBe(100);
+  });
+});
+
+describe('pavement.list-quality-indicators', () => {
+  it('answers one row per summary card', async () => {
+    const route = listQualityIndicatorsController({ summarizeQuality });
+    const query = listQualityIndicatorsQuery.parse({ month: '2026-11' });
+    expect((await route.handle(request(query))).body).toEqual({
+      month: '2026-11',
+      previous_month: '2026-10',
+      data: [
+        {
+          indicator: 'evaluated_meters',
+          label: 'Metros avaliados',
+          value: 250,
+          unit: 'm',
+          meters: 250,
+          change: 0,
+          change_unit: '%',
+          assessment: 'neutral',
+        },
+        {
+          indicator: 'positive_share',
+          label: 'Ótimo + Bom',
+          value: 40,
+          unit: '%',
+          meters: 100,
+          change: 40,
+          change_unit: 'p.p.',
+          assessment: 'improved',
+        },
+        {
+          indicator: 'fair_share',
+          label: 'Regular',
+          value: 20,
+          unit: '%',
+          meters: 50,
+          change: 0,
+          change_unit: 'p.p.',
+          assessment: 'neutral',
+        },
+        {
+          indicator: 'critical_share',
+          label: 'Ruim + Péssimo',
+          value: 40,
+          unit: '%',
+          meters: 100,
+          change: -40,
+          change_unit: 'p.p.',
+          assessment: 'improved',
+        },
       ],
     });
   });

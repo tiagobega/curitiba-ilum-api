@@ -7,21 +7,32 @@ export const listDivisionsQuery = z
     system: z
       .enum(DIVISION_SYSTEMS)
       .default('administrative')
-      .describe('Sistema de divisão: administrative (padrão) ou regional.'),
+      .describe('Sistema de divisão: administrative (bairros etc., padrão) ou regional.'),
   })
   .strict();
 
 export const listDivisionsResponse = z.object({
-  system: z.enum(DIVISION_SYSTEMS),
-  items: z
+  system: z.enum(DIVISION_SYSTEMS).describe('Sistema das divisões listadas.'),
+  data: z
     .array(
       z.object({
-        id: z.number().int(),
-        name: z.string(),
-        nickname: z.string().nullable(),
-        level: z.number().int(),
-        level_name: z.string().nullable(),
-        parent_id: z.number().int().nullable(),
+        name: z
+          .string()
+          .describe(
+            'Nome da divisão: o valor dos filtros administrative_division e regional_division.',
+          ),
+        nickname: z.string().nullable().describe('Nome reduzido, quando a base tem.'),
+        level: z.number().int().describe('Nível na hierarquia; quanto menor, mais abrangente.'),
+        level_name: z
+          .string()
+          .nullable()
+          .describe('Nome do nível como o cliente o chama (ex.: Bairro, Regional).'),
+        parent_name: z
+          .string()
+          .nullable()
+          .describe('Nome da divisão logo acima, para filtros em cascata; nulo no topo.'),
+        id: z.number().int().describe('Identificador da divisão na base de origem.'),
+        parent_id: z.number().int().nullable().describe('Identificador da divisão logo acima.'),
       }),
     )
     .describe('Do nível mais abrangente ao mais detalhado e, no nível, por nome.'),
@@ -31,14 +42,16 @@ export function toListDivisionsResponse(
   system: (typeof DIVISION_SYSTEMS)[number],
   output: ListDivisionsOutput,
 ): z.infer<typeof listDivisionsResponse> {
+  const names = new Map(output.map((division) => [division.id, division.name]));
   return {
     system,
-    items: output.map((division) => ({
-      id: division.id,
+    data: output.map((division) => ({
       name: division.name,
       nickname: division.nickname,
       level: division.level,
       level_name: division.levelName,
+      parent_name: division.parentId === null ? null : (names.get(division.parentId) ?? null),
+      id: division.id,
       parent_id: division.parentId,
     })),
   };

@@ -16,9 +16,9 @@ export function listDivisionsController(usecases: Pick<PavementUseCases, 'listDi
     authorization: AUTHENTICATED,
     summary: 'Lista as divisões espaciais da cidade.',
     description:
-      'As divisões de um sistema usadas pelos segmentos da cidade, com as ancestrais, para montar ' +
-      'os filtros em cascata (RF-COM-03): cada item traz o pai. Não é paginada: o tamanho é ' +
-      'limitado pela geografia da cidade.',
+      'Uma linha por divisão do sistema usada pelos segmentos da cidade, com as ancestrais. O campo ' +
+      'name é a opção dos filtros administrative_division e regional_division; parent_name monta a ' +
+      'cascata (RF-COM-03). Não é paginada: o tamanho é limitado pela geografia da cidade.',
     tags: ['pavement'],
     schema: { query: listDivisionsQuery, response: { 200: listDivisionsResponse } },
     async handle(request) {

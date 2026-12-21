@@ -6,7 +6,8 @@ import {
 import type { PavementQualityRepository } from '../domain/ports/pavement-quality.repository.js';
 import {
   assertValidFilter,
-  type QualityFilter,
+  resolveFilterByName,
+  type QualityFilterByName,
 } from '../domain/value-objects/quality-filter.vo.js';
 import {
   summarizeQuality,
@@ -20,14 +21,14 @@ import {
 export interface SummarizeQualityInput {
   /** Ausente, o mes padrao (RN-04). */
   readonly month?: ReferenceMonth;
-  readonly filter: QualityFilter;
+  readonly filter: QualityFilterByName;
 }
 
 export type SummarizeQualityOutput = QualitySummary;
 
 /**
- * Os cartoes de resumo e a distribuicao por faixa do recorte (RF-VG-02 a 05), comparados com o mes
- * imediatamente anterior (RN-07) quando ele tem dados.
+ * A extensao e a parcela de cada faixa e de cada grupo de faixas no recorte (RF-VG-02 a 05),
+ * comparadas com o mes imediatamente anterior (RN-07) quando ele tem dados.
  */
 export class SummarizeQualityUseCase {
   constructor(
@@ -36,8 +37,18 @@ export class SummarizeQualityUseCase {
   ) {}
 
   async execute(input: SummarizeQualityInput): Promise<SummarizeQualityOutput> {
-    const filter = assertValidFilter(input.filter);
-    const available = await this.repository.listReferenceMonths();
+    const [available, administrative, regional] = await Promise.all([
+      this.repository.listReferenceMonths(),
+      input.filter.administrativeDivision === undefined
+        ? []
+        : this.repository.listDivisionsInUse('administrative'),
+      input.filter.regionalDivision === undefined
+        ? []
+        : this.repository.listDivisionsInUse('regional'),
+    ]);
+    const filter = assertValidFilter(
+      resolveFilterByName(input.filter, { administrative, regional }),
+    );
     const month = input.month ?? defaultReferenceMonth(available, this.clock.now());
     if (month === null) throw new NoPavementDataError();
     if (!available.some((candidate) => candidate.equals(month))) {
