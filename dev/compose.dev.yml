@@ -1,0 +1,15 @@
+# Desenvolvimento local com a base SINTÉTICA (dev/README.md). Soma-se ao docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f dev/compose.dev.yml --profile deps up -d --build
+#
+# A API sai na 3100 do host, para não brigar com o InteliLens (Next.js, 3000), e fala com o Postgres
+# do compose pelo nome do serviço.
+services:
+  api:
+    ports: !override
+      - '127.0.0.1:3100:3000'
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/curitiba_ilum_api?options=-c%20default_transaction_read_only%3Don
+    depends_on:
+      postgres:
+        condition: service_healthy
