@@ -1,0 +1,47 @@
+name: deploy-container
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  # A proveniencia e assinada pelo OIDC do proprio workflow: nenhuma chave para guardar.
+  attestations: write
+
+jobs:
+  publish:
+    environment: homolog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm quality
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - uses: docker/build-push-action@v7
+        id: build
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+      # Prova verificavel de qual commit, workflow e runner produziram este digest. Sem ela,
+      # promover uma imagem por digest ainda depende de confiar na tag que alguem escreveu.
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Hand off immutable image
+        run: echo "Deploy the digest through the environment-specific platform workflow."

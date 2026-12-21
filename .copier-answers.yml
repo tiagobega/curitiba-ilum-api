@@ -1,0 +1,30 @@
+# Changes here may be overwritten by Copier; never edit manually.
+_commit: v0.8.0
+_src_path: https://github.com/inteli-city/intelicity-backend-factory.git
+api_deploy: container
+authentication: basic
+description: Lê a qualidade superficial do pavimento de Curitiba e serve os indicadores
+    do painel de pavimento do InteliLens.
+extra_persistence: []
+include_dependabot: true
+include_docker: true
+include_http_api: true
+include_job: false
+include_lambda: false
+include_performance: true
+include_release_automation: true
+include_sbom: true
+include_security_audit: true
+include_soap: false
+include_telemetry: true
+include_webhook: false
+include_websocket: false
+include_worker: false
+language: node
+messaging: none
+observability: none
+package_name: curitiba_ilum_api
+persistence: postgres
+project_name: Curitiba Ilum API
+project_slug: curitiba-ilum-api
+vision_services: []

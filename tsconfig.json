@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["node", "vitest/globals"],
+    "baseUrl": ".",
+    "paths": {
+      "@core/*": ["src/core/*"],
+      "@apps/*": ["src/apps/*"],
+      "@infra/*": ["src/infrastructure/*"]
+    },
+    "outDir": "dist",
+    "sourceMap": true
+  },
+  "include": ["src", "tests", "iac", "tools/**/*.ts", "vitest.config.ts"],
+  "exclude": ["dist", "node_modules"]
+}

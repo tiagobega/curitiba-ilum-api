@@ -1,0 +1,28 @@
+schema_version: 1
+service:
+  name: curitiba-ilum-api
+  description: "L\u00ea a qualidade superficial do pavimento de Curitiba e serve os indicadores do painel de pavimento do InteliLens."
+  runtime: node
+  domain_spec: docs/domain.md
+standards:
+  security_baseline: sensitive-by-default
+  api_latency_p95_ms: 300
+
+  minimum_core_test_coverage_percent: 80
+  commits: conventional-commits-pt
+units:
+
+  api:
+    type: http
+    command: pnpm start:api
+    deploy: container
+
+
+
+
+capabilities:
+  webhook: false
+  messaging: none
+  websocket: false
+  persistence: postgres
+  authentication: basic

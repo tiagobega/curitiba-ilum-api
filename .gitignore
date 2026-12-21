@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.plans/
+.DS_Store
+*.log
+cdk.out/
+.copier-answers.yml.bak
+sbom.cdx.json
+image-licenses.json
+docs/security-audit/.venv-audit/
+
+.artifacts/

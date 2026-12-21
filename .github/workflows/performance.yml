@@ -1,0 +1,26 @@
+name: performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: Authorized homolog URL
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  budget:
+    environment: homolog
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: grafana/setup-k6-action@v1
+      - uses: grafana/run-k6-action@v1
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+        with:
+          path: performance/smoke.js

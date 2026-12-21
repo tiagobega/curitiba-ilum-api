@@ -1,0 +1,17 @@
+.agents/
+.claude/
+.specs/
+.copier-answers.yml
+docs/
+pnpm-lock.yaml
+docker-compose.yml
+intelicity.yaml
+sbom.cdx.json
+image-licenses.json
+# Prosa renderizada por template: a largura final das tabelas so existe depois do Jinja expandir,
+# entao o alinhamento que o Prettier exige nao pode ser satisfeito no arquivo de origem.
+AGENTS.md
+CLAUDE.md
+README.md
+
+.artifacts/

@@ -1,0 +1,11 @@
+packages:
+  - .
+
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true
+  # O exportador OTLP usado aqui e o HTTP/JSON, que nao precisa do postinstall do protobufjs.
+  # Negar explicitamente evita executar um script de instalacao sem necessidade.
+  protobufjs: false
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "baseline": "factory-2026-10-02",
+  "runtime": "node",
+  "versions": {
+    "node": 24,
+    "fastify": 5,
+    "zod": 4
+  },
+  "required_skills": [
+    "intelicity-ai-flow",
+    "intelicity-backend",
+    "intelicity-backend-node",
+    "intelicity-commits"
+  ],
+  "organization_promotion": "pending-reviewed-release"
+}

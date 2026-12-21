@@ -1,0 +1,71 @@
+name: backend-template-update
+
+on:
+  schedule:
+    - cron: '17 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-template-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: vars.INTELICITY_AUTOMATION_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Create short-lived automation token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.INTELICITY_AUTOMATION_CLIENT_ID }}
+          private-key: ${{ secrets.INTELICITY_AUTOMATION_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            ${{ github.event.repository.name }}
+            intelicity-backend-factory
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: 0.11.19
+      - run: uv python install 3.14
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.24.0
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Configure GitHub App identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh auth setup-git
+          git config user.name "intelicity-automation[bot]"
+          git config user.email "intelicity-automation[bot]@users.noreply.github.com"
+      - name: Update template and open pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          factory_tag=$(gh release view --repo inteli-city/intelicity-backend-factory --json tagName --jq .tagName)
+          uv tool install --force "git+https://github.com/inteli-city/intelicity-backend-factory.git@${factory_tag}"
+          status=$(intelicity backend status --format json)
+          if [ "$(jq -r '.update_available' <<<"$status")" != "true" ]; then
+            echo "Backend já usa a release mais recente."
+            exit 0
+          fi
+          latest=$(jq -r '.latest_version' <<<"$status")
+          branch="chore/update-backend-template-${latest}"
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq length)" != "0" ]; then
+            echo "Já existe uma PR aberta para ${latest}."
+            exit 0
+          fi
+          intelicity backend update --open-pr

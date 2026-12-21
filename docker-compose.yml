@@ -1,0 +1,44 @@
+# Um servico por processo, todos com a mesma imagem (ADR 0019). O comando escolhe o que cada um
+# executa; um worker pesado ganha o proprio servico mudando so este arquivo.
+x-app: &app
+  build: .
+  image: curitiba-ilum-api:local
+  env_file: .env
+  init: true
+  stop_grace_period: 15s
+  read_only: true
+  tmpfs:
+    - /tmp
+
+services:
+  api:
+    <<: *app
+    command: ["node", "--enable-source-maps", "--import", "./dist/telemetry.js", "dist/composition/run-api.js"]
+    # So no loopback: o proxy reverso do host e a borda publica. Publicar em 0.0.0.0 abriria a
+    # API em HTTP puro para a rede, por fora do proxy.
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Dependencias de desenvolvimento, no profile `deps`: `docker compose up` sobe so a aplicacao, e
+  # `docker compose up -d <servico>` sobe a dependencia para o processo que roda no host. As portas
+  # ficam publicadas no loopback, onde o .env.example ja aponta. Em ambiente real a aplicacao usa o
+  # banco e o broker de verdade, configurados no .env.
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["deps"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: curitiba_ilum_api
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d curitiba_ilum_api"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:

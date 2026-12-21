@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "source": "doctrine/",
+  "generated_by": "tools/sync_doctrine.py",
+  "note": "Nao edite docs/padroes/ neste projeto. A fonte e a factory; para mudar, abra uma pull request nela.",
+  "files": {
+    "00-comece-aqui.md": "sha256:dfe3404e91529e4d9b8c2c33c3475e7812c4297037cfee04d5628e4681f73b95",
+    "01-arquitetura.md": "sha256:522993ec76e30f340c9a7fdd3189df6a54ac787d974a2ccf1edef42fe6bef301",
+    "02-camadas-e-comunicacao.md": "sha256:1185c31e0a97136915ac62eed8098cb7c031b97319539be14c99f7a8525b4521",
+    "03-core.md": "sha256:d6644f9da1ce82e62ecedd865693ccb553cb1ed33f1378072cc8a838a89f64af",
+    "04-convencoes.md": "sha256:de6d00033554dcf86fb17ae9c37e76725ba532e913fbf14e5723dfc30ac95b28",
+    "05-erros.md": "sha256:5dbb5e9fbd9452abc84de9a9c9726c8e3f372fb88f99ed35f20e3bfe8c637281",
+    "06-testes.md": "sha256:ffacd409107d3f763a2f76cd0d87b65da982a88dfa8dc19919ea5f119f33a688",
+    "07-persistencia.md": "sha256:a93ac7634c7fa87b3b246d18e036f8984d7318b6ba813b5a0997b626e7f33d47",
+    "08-seguranca.md": "sha256:57354ad40ddff861b2abf810908fbdfa84f3809657407df604d2c49e988ca228",
+    "09-mensageria.md": "sha256:cb10dafec79bd3f6e07fdff5dd525d82dc839cad8ad58ec3707ec368a5d768a7",
+    "10-observabilidade.md": "sha256:4b8429b25d72680a7313c70010dc0e02ff424c6e21d9faa8df27288d0f69163b",
+    "11-contratos-http.md": "sha256:f6d9313385bcc01d3f0e7715468e789bd2272fea17d5aae9efcdc10ad0e30882",
+    "12-stack-e-libs.md": "sha256:3f8014c466683af518d550b0f99458691c85089071ca0c00db77879683c7dcdd",
+    "13-fronteiras-de-mudanca.md": "sha256:8dd4ef6dfff6bc1817ac303d09baed99fe583ebb7452656fa83f7b587e235aec",
+    "14-glossario.md": "sha256:a8ac201debe3175124b3ab6aba21dc08e1cd0785c7d9bfbef9699380b1162853",
+    "15-indice.md": "sha256:e536468868ba8238449bbb282382d791db8ddc988917283f2989ea2b7cb44c94"
+  }
+}

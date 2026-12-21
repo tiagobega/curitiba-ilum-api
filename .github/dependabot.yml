@@ -1,0 +1,78 @@
+# Vem da factory e é sobrescrito no `intelicity backend update` (ADR 0034).
+#
+# - Patch e minor chegam juntos, numa PR por mês.
+# - Major de dependência que o template trouxe não chega por aqui: ela vem testada pela factory, no
+#   update do template. A lista abaixo cobre tudo o que o `package.json` do template pode gerar.
+# - Major de dependência que o projeto adicionou chega numa PR só dela.
+# - Não há `github-actions`: `.github/workflows` é da factory, e uma PR do Dependabot ali seria
+#   desfeita no próximo update.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '@aws-sdk/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@eslint/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@fastify/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@intelicity/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@opentelemetry/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@prisma/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@types/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@vitest/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: amqplib
+        update-types: ['version-update:semver-major']
+      - dependency-name: aws-cdk
+        update-types: ['version-update:semver-major']
+      - dependency-name: aws-cdk-lib
+        update-types: ['version-update:semver-major']
+      - dependency-name: cdk-nag
+        update-types: ['version-update:semver-major']
+      - dependency-name: constructs
+        update-types: ['version-update:semver-major']
+      - dependency-name: esbuild
+        update-types: ['version-update:semver-major']
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
+      - dependency-name: eslint-plugin-import-x
+        update-types: ['version-update:semver-major']
+      - dependency-name: fast-xml-parser
+        update-types: ['version-update:semver-major']
+      - dependency-name: fastify
+        update-types: ['version-update:semver-major']
+      - dependency-name: fastify-*
+        update-types: ['version-update:semver-major']
+      - dependency-name: globals
+        update-types: ['version-update:semver-major']
+      - dependency-name: mongodb
+        update-types: ['version-update:semver-major']
+      - dependency-name: oracledb
+        update-types: ['version-update:semver-major']
+      - dependency-name: pg
+        update-types: ['version-update:semver-major']
+      - dependency-name: prettier
+        update-types: ['version-update:semver-major']
+      - dependency-name: prisma
+        update-types: ['version-update:semver-major']
+      - dependency-name: tsx
+        update-types: ['version-update:semver-major']
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: typescript-eslint
+        update-types: ['version-update:semver-major']
+      - dependency-name: vitest
+        update-types: ['version-update:semver-major']
+      - dependency-name: zod
+        update-types: ['version-update:semver-major']

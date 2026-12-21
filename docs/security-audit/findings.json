@@ -1,0 +1,10 @@
+{
+  "project": "NOME DO PROJETO",
+  "date": "",
+  "scope": "Descreva o que foi auditado.",
+  "methodology": "Descreva como cada categoria foi mapeada para a stack detectada.",
+  "findings": [],
+  "strengths": [],
+  "not_applicable": [],
+  "recommendations": []
+}
