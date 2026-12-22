@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SummarizeQualityOutput } from '../../../../application/summarize-quality.usecase.js';
 import {
+  QUALITY_BAND_COLORS,
   QUALITY_BAND_LABELS,
   QUALITY_BANDS,
 } from '../../../../domain/value-objects/quality-band.vo.js';
@@ -12,15 +13,6 @@ import {
 } from '../common/quality-filter.dto.js';
 
 export const listBandSharesQuery = z.object(qualityFilterQuery).strict();
-
-/** Cores das faixas no painel V2, da melhor para a pior. */
-const BAND_COLORS = {
-  excellent: '#3a7d4c',
-  good: '#8fcf8a',
-  fair: '#ecd25e',
-  poor: '#e5917f',
-  very_poor: '#a3302e',
-} as const;
 
 const LABELS = QUALITY_BANDS.map((band) => QUALITY_BAND_LABELS[band]) as [string, ...string[]];
 
@@ -64,7 +56,7 @@ export function toListBandSharesResponse(
       band,
       label: QUALITY_BAND_LABELS[band],
       rank: index + 1,
-      color: BAND_COLORS[band],
+      color: QUALITY_BAND_COLORS[band],
       meters: roundMeters(output.bands[band].meters),
       share_pct: roundPct(output.bands[band].sharePct),
       share_pct_change_pp: roundPct(output.bands[band].sharePctChangePp),

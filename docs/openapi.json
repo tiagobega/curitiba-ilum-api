@@ -1125,6 +1125,10 @@
                             "maximum": 5,
                             "description": "Ordem da faixa, de 1 (Ótimo) a 5 (Péssimo)."
                           },
+                          "color": {
+                            "type": "string",
+                            "description": "Cor da faixa no painel V2, em hexadecimal: a coluna de cor dos gráficos."
+                          },
                           "quality_group": {
                             "type": "string",
                             "enum": [
@@ -1166,6 +1170,7 @@
                           "band",
                           "label",
                           "rank",
+                          "color",
                           "quality_group",
                           "extension_meters",
                           "month",

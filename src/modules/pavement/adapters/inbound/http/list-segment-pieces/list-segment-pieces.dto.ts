@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ListSegmentPiecesOutput } from '../../../../application/list-segment-pieces.usecase.js';
 import { isRepeatedMeasurement } from '../../../../domain/entities/segment-piece.entity.js';
 import {
+  QUALITY_BAND_COLORS,
   QUALITY_BAND_LABELS,
   QUALITY_BANDS,
   QUALITY_GROUP_LABELS,
@@ -53,6 +54,9 @@ export const listSegmentPiecesResponse = z.object({
           .min(1)
           .max(5)
           .describe('Ordem da faixa, de 1 (Ótimo) a 5 (Péssimo).'),
+        color: z
+          .string()
+          .describe('Cor da faixa no painel V2, em hexadecimal: a coluna de cor dos gráficos.'),
         quality_group: z
           .enum(GROUP_LABELS)
           .describe('Agrupamento da faixa (RN-03): Ótimo + Bom, Regular ou Ruim + Péssimo.'),
@@ -90,6 +94,7 @@ export function toListSegmentPiecesResponse(
       band: piece.band,
       label: QUALITY_BAND_LABELS[piece.band],
       rank: QUALITY_BANDS.indexOf(piece.band) + 1,
+      color: QUALITY_BAND_COLORS[piece.band],
       quality_group: QUALITY_GROUP_LABELS[qualityGroupOf(piece.band)],
       extension_meters: roundMeters(piece.meters),
       month: piece.month.toString(),

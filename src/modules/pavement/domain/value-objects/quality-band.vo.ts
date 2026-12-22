@@ -15,6 +15,15 @@ export const QUALITY_BAND_LABELS: Readonly<Record<QualityBand, string>> = {
   very_poor: 'Péssimo',
 };
 
+/** A cor de cada faixa no painel V2 (protótipo Painel_Pavimento_V2), em hexadecimal. */
+export const QUALITY_BAND_COLORS: Readonly<Record<QualityBand, string>> = {
+  excellent: '#3a7d4c',
+  good: '#8fcf8a',
+  fair: '#ecd25e',
+  poor: '#e5917f',
+  very_poor: '#a3302e',
+};
+
 /** Os agrupamentos de faixas (RN-03): positiva = Otimo + Bom, critica = Ruim + Pessimo. */
 export const QUALITY_GROUPS = {
   positive: ['excellent', 'good'],
