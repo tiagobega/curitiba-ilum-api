@@ -11,8 +11,11 @@ export const listSegmentPiecesQuery = z.object(qualityFilterQuery).strict();
 
 const LABELS = QUALITY_BANDS.map((band) => QUALITY_BAND_LABELS[band]) as [string, ...string[]];
 
+/**
+ * So `data` no topo: o InteliLens achata o topo e as linhas nas mesmas colunas, e um `month` nos
+ * dois lugares virava coluna repetida. O mes esta em cada linha.
+ */
 export const listSegmentPiecesResponse = z.object({
-  month: z.string().describe('Mês de referência das linhas, AAAA-MM.'),
   data: z
     .array(
       z.object({
@@ -65,7 +68,6 @@ export function toListSegmentPiecesResponse(
   output: ListSegmentPiecesOutput,
 ): z.infer<typeof listSegmentPiecesResponse> {
   return {
-    month: output.month.toString(),
     data: output.pieces.map((piece) => ({
       segment_id: piece.segmentId,
       osm_id: piece.osmId,

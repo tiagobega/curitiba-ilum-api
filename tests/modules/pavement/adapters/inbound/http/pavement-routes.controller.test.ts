@@ -219,7 +219,6 @@ describe('pavement.list-segment-pieces', () => {
     });
     const query = listSegmentPiecesQuery.parse({ street: 'Rua A' });
     expect((await route.handle(request(query))).body).toEqual({
-      month: '2026-11',
       data: [
         {
           segment_id: '1-1',

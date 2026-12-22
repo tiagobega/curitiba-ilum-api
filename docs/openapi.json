@@ -1061,10 +1061,6 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "month": {
-                      "type": "string",
-                      "description": "Mês de referência das linhas, AAAA-MM."
-                    },
                     "data": {
                       "type": "array",
                       "items": {
@@ -1172,7 +1168,6 @@
                     }
                   },
                   "required": [
-                    "month",
                     "data"
                   ],
                   "additionalProperties": false
