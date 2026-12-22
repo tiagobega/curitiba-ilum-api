@@ -16,6 +16,7 @@ classifica segmentos, porque a faixa já vem da origem. O comportamento está em
 | `GET /v1/pavement/divisions` | `pavement.list-divisions` | divisões de um sistema, com o nome da divisão acima (opções dos filtros de divisão) |
 | `GET /v1/pavement/bands` | `pavement.list-band-shares` | uma linha por faixa: metros, % e variação em p.p. |
 | `GET /v1/pavement/indicators` | `pavement.list-quality-indicators` | uma linha por cartão de resumo, com variação e leitura (melhora/piora) |
+| `GET /v1/pavement/extents` | `pavement.list-division-extents` | extensão por mês, divisão e faixa: a base da Visão geral, com o histórico (ADR 0003) |
 | `GET /v1/pavement/segments` | `pavement.list-segment-pieces` | uma linha por parte de segmento em cada divisão, no mês: a base do painel (ADR 0002) |
 
 Todas respondem em linhas (`data`), para o conector OpenAPI do InteliLens (`.specs/pavement.md`,
@@ -40,3 +41,4 @@ Nenhum.
 
 - [ADR 0001](../adr/0001-base-de-origem-somente-leitura.md) — a base de origem é somente leitura.
 - [ADR 0002](../adr/0002-segmentos-do-mes-numa-resposta-so.md) — os segmentos do mês numa resposta só, com teto.
+- [ADR 0003](../adr/0003-extensoes-agregadas-por-mes-e-divisao.md) — a Visão geral servida por extensões agregadas por mês, divisão e faixa.

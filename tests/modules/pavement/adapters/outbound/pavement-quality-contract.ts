@@ -158,5 +158,61 @@ export function describePavementQualityContract(
         ['1-1', 40],
       ]);
     });
+
+    const extentRow = (
+      month: string,
+      administrativeDivision: string,
+      regionalDivision: string,
+      band: string,
+      meters: number,
+    ) => [month, administrativeDivision, regionalDivision, band, meters];
+    const asRows = (
+      extents: Awaited<ReturnType<PavementQualityRepository['listDivisionExtents']>>,
+    ) =>
+      extents.map((extent) =>
+        extentRow(
+          extent.month.toString(),
+          extent.administrativeDivision ?? '-',
+          extent.regionalDivision ?? '-',
+          extent.band,
+          extent.meters,
+        ),
+      );
+
+    it('lists the extent of every band per month and division pair, in order', async () => {
+      const extents = await (await repository()).listDivisionExtents('all', NO_FILTER, 100);
+      expect(asRows(extents)).toEqual([
+        extentRow('2026-08', 'Bom Retiro', 'Matriz', 'excellent', 60),
+        extentRow('2026-08', 'Centro', 'Matriz', 'excellent', 40),
+        extentRow('2026-10', 'Bom Retiro', 'Matriz', 'fair', 50),
+        extentRow('2026-10', 'Bom Retiro', 'Matriz', 'poor', 60),
+        extentRow('2026-10', 'Centro', 'Matriz', 'poor', 40),
+        extentRow('2026-10', 'Centro', 'Boa Vista', 'very_poor', 100),
+        extentRow('2026-11', 'Bom Retiro', 'Matriz', 'good', 60),
+        extentRow('2026-11', 'Bom Retiro', 'Matriz', 'fair', 50),
+        extentRow('2026-11', 'Centro', 'Matriz', 'good', 40),
+        extentRow('2026-11', 'Centro', 'Boa Vista', 'very_poor', 100),
+      ]);
+    });
+
+    it('sums to the band extents of the same month and cut', async () => {
+      const repo = await repository();
+      const cut = filter({ regionalDivisionIds: [20], streetLengthMin: 60 });
+      const extents = await repo.listDivisionExtents([NOVEMBER], cut, 100);
+      const bands = await repo.measureBandExtents(NOVEMBER, cut);
+      expect(asRows(extents)).toEqual([
+        extentRow('2026-11', 'Bom Retiro', 'Matriz', 'good', 60),
+        extentRow('2026-11', 'Centro', 'Matriz', 'good', 40),
+      ]);
+      expect(extents.reduce((sum, { meters }) => sum + meters, 0)).toBe(
+        Object.values(bands).reduce((sum, meters) => sum + meters, 0),
+      );
+    });
+
+    it('stops at the limit', async () => {
+      const extents = await (await repository()).listDivisionExtents('all', NO_FILTER, 3);
+      expect(extents).toHaveLength(3);
+      expect(extents[2]?.month.toString()).toBe('2026-10');
+    });
   });
 }

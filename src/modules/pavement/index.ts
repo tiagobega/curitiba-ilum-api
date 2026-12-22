@@ -5,6 +5,11 @@
  * modulo publica. Nunca entidade, porta ou adapter: eles ficam dentro do modulo.
  */
 export type {
+  ListDivisionExtentsInput,
+  ListDivisionExtentsOutput,
+  ListDivisionExtentsUseCase,
+} from './application/list-division-extents.usecase.js';
+export type {
   ListDivisionsInput,
   ListDivisionsOutput,
   ListDivisionsUseCase,

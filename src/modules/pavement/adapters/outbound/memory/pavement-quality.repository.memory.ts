@@ -1,8 +1,10 @@
+import type { DivisionExtent } from '../../../domain/entities/division-extent.entity.js';
 import type { Division } from '../../../domain/entities/division.entity.js';
 import type { SegmentPiece } from '../../../domain/entities/segment-piece.entity.js';
 import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
 import {
   emptyBandExtents,
+  QUALITY_BANDS,
   type BandExtents,
   type QualityBand,
 } from '../../../domain/value-objects/quality-band.vo.js';
@@ -142,6 +144,61 @@ export class PavementQualityRepositoryMemory implements PavementQualityRepositor
     return Promise.resolve(ordered.slice(0, limit).map(({ piece }) => piece));
   }
 
+  listDivisionExtents(
+    months: readonly ReferenceMonth[] | 'all',
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly DivisionExtent[]> {
+    const wanted =
+      months === 'all'
+        ? [...new Set(this.data.segments.map((segment) => segment.month))].map((month) =>
+            ReferenceMonth.parse(month),
+          )
+        : months;
+    const rows = new Map<string, { sort: number[]; extent: DivisionExtent }>();
+    for (const month of wanted) {
+      for (const { row, stretch } of this.selectedStretches(month, filter)) {
+        const sort = [
+          month.year * 100 + month.month,
+          stretch.administrativeDivisionId ?? Number.MAX_SAFE_INTEGER,
+          stretch.regionalDivisionId ?? Number.MAX_SAFE_INTEGER,
+          QUALITY_BANDS.indexOf(row.band),
+        ];
+        const key = sort.join(':');
+        const current = rows.get(key);
+        rows.set(key, {
+          sort,
+          extent: current
+            ? { ...current.extent, meters: current.extent.meters + stretch.length }
+            : {
+                month,
+                administrativeDivision: this.nameOf(
+                  'administrative',
+                  stretch.administrativeDivisionId,
+                ),
+                regionalDivision: this.nameOf('regional', stretch.regionalDivisionId),
+                band: row.band,
+                meters: stretch.length,
+              },
+        });
+      }
+    }
+    return Promise.resolve(
+      [...rows.values()]
+        .sort((a, b) => compareSort(a.sort, b.sort))
+        .slice(0, limit)
+        .map(({ extent }) => extent),
+    );
+  }
+
+  private nameOf(system: DivisionSystem, id: number | null): string | null {
+    if (id === null) return null;
+    return (
+      this.data.divisions.find((division) => division.system === system && division.id === id)
+        ?.name ?? null
+    );
+  }
+
   /** Os trechos de 10 m do mes que passam no recorte, com a extensao do logradouro (RN-10). */
   private *selectedStretches(month: ReferenceMonth, filter: QualityFilter) {
     const rows = this.data.segments.filter((segment) => segment.month === month.toString());
@@ -197,4 +254,12 @@ function lengthOf(row: MemorySegmentMonth): number {
 
 function matches(selected: ReadonlySet<number> | undefined, id: number | null): boolean {
   return selected === undefined || (id !== null && selected.has(id));
+}
+
+function compareSort(a: readonly number[], b: readonly number[]): number {
+  for (let index = 0; index < a.length; index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
 }

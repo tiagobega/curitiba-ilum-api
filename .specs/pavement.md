@@ -83,6 +83,11 @@ Todos os números respeitam os mesmos filtros:
    disso, 422 `TOO_MANY_SEGMENTS`, nunca linhas cortadas (ADR 0002). A soma de `meters` é a
    extensão avaliada do recorte, a mesma de `/indicators`.
 
+6. **Extensões** (`/v1/pavement/extents`): uma linha por mês, par de divisões e faixa, com a
+   extensão, o agrupamento (RN-03) e a cor. É a base da Visão geral: cartões, distribuição,
+   evolução mês a mês (RF-VG-07 e 08) e recorte por região saem da mesma resposta. Sem `month`,
+   todos os meses (ADR 0003). A soma de um mês é a extensão avaliada de `/indicators`.
+
 Tempo percorrido, detecções, recapeamentos e classificação viária não têm rota: não há fonte para
 Curitiba (RN-11).
 

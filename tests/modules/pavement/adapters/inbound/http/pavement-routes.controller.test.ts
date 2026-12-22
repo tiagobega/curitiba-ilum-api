@@ -8,6 +8,9 @@ import { listReferenceMonthsController } from '../../../../../../src/modules/pav
 import { listSegmentPiecesController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-segment-pieces/list-segment-pieces.controller.js';
 import { listSegmentPiecesQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-segment-pieces/list-segment-pieces.dto.js';
 import { ListSegmentPiecesUseCase } from '../../../../../../src/modules/pavement/application/list-segment-pieces.usecase.js';
+import { listDivisionExtentsController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-division-extents/list-division-extents.controller.js';
+import { listDivisionExtentsQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-division-extents/list-division-extents.dto.js';
+import { ListDivisionExtentsUseCase } from '../../../../../../src/modules/pavement/application/list-division-extents.usecase.js';
 import { ListDivisionsUseCase } from '../../../../../../src/modules/pavement/application/list-divisions.usecase.js';
 import { ListReferenceMonthsUseCase } from '../../../../../../src/modules/pavement/application/list-reference-months.usecase.js';
 import { SummarizeQualityUseCase } from '../../../../../../src/modules/pavement/application/summarize-quality.usecase.js';
@@ -253,6 +256,43 @@ describe('pavement.list-segment-pieces', () => {
           month: '2026-11',
           measured_on: '2026-11-01',
           repeated: false,
+        },
+      ],
+    });
+  });
+});
+
+describe('pavement.list-division-extents', () => {
+  it('answers one row per month, division pair and band', async () => {
+    const route = listDivisionExtentsController({
+      listDivisionExtents: new ListDivisionExtentsUseCase(repository, 100),
+    });
+    const query = listDivisionExtentsQuery.parse({ regional_division: 'Boa Vista' });
+    expect((await route.handle(request(query))).body).toEqual({
+      data: [
+        {
+          month: '2026-10',
+          month_start: '2026-10-01',
+          administrative_division: 'Centro',
+          regional_division: 'Boa Vista',
+          band: 'very_poor',
+          label: 'Péssimo',
+          rank: 5,
+          color: '#a3302e',
+          quality_group: 'Ruim + Péssimo',
+          extension_meters: 100,
+        },
+        {
+          month: '2026-11',
+          month_start: '2026-11-01',
+          administrative_division: 'Centro',
+          regional_division: 'Boa Vista',
+          band: 'very_poor',
+          label: 'Péssimo',
+          rank: 5,
+          color: '#a3302e',
+          quality_group: 'Ruim + Péssimo',
+          extension_meters: 100,
         },
       ],
     });

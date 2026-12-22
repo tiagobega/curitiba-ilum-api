@@ -1,4 +1,5 @@
 import type { PostgresDatabase } from '../../../../../infrastructure/persistence/postgres/connection.js';
+import type { DivisionExtent } from '../../../domain/entities/division-extent.entity.js';
 import type { Division } from '../../../domain/entities/division.entity.js';
 import type { SegmentPiece } from '../../../domain/entities/segment-piece.entity.js';
 import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
@@ -166,6 +167,49 @@ interface SegmentPieceRow {
   street_length: string | number;
 }
 
+/**
+ * A extensao de cada faixa por mes e par de divisoes. $3 sao os meses (`null`, todos); os demais
+ * parametros como no `SEGMENT_PIECES_SQL`. A extensao do logradouro (RN-10) e calculada por mes.
+ */
+const DIVISION_EXTENTS_SQL = `
+  WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
+  ${descendantsCte('reg', 'regional', '$5')},
+  measured AS (
+    SELECT f.data_filtro, f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg
+    FROM qualidade_pav.fato_rugosidade f
+    JOIN public.segmentos_10m s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1 AND s.ibge_code = $2
+      AND ($3::date[] IS NULL OR f.data_filtro = ANY($3::date[]))
+      AND f.cor BETWEEN 1 AND 5
+  ),
+  streets AS (
+    SELECT data_filtro, osm_name, SUM(length) AS street_length
+    FROM measured GROUP BY data_filtro, osm_name
+  )
+  SELECT to_char(m.data_filtro, 'YYYY-MM') AS month, m.cor,
+         da.div_adm_nome AS administrative_name, dr.div_reg_nome AS regional_name,
+         SUM(m.length) AS meters
+  FROM measured m
+  JOIN streets st ON st.data_filtro = m.data_filtro AND st.osm_name IS NOT DISTINCT FROM m.osm_name
+  LEFT JOIN public.dim_div_adm da ON da.div_adm_id = m.id_div_adm
+  LEFT JOIN public.dim_div_reg dr ON dr.div_reg_id = m.id_div_reg
+  WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
+    AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
+    AND ($6::text IS NULL OR m.osm_name = $6::text)
+    AND ($7::float8 IS NULL OR st.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR st.street_length <= $8::float8)
+  GROUP BY m.data_filtro, m.id_div_adm, m.id_div_reg, m.cor, da.div_adm_nome, dr.div_reg_nome
+  ORDER BY m.data_filtro, m.id_div_adm NULLS LAST, m.id_div_reg NULLS LAST, m.cor
+  LIMIT $9`;
+
+interface DivisionExtentRow {
+  month: string;
+  cor: number;
+  administrative_name: string | null;
+  regional_name: string | null;
+  meters: string | number;
+}
+
 interface DivisionRow {
   id: string | number;
   name: string | null;
@@ -265,6 +309,39 @@ export class PavementQualityRepositoryPostgres implements PavementQualityReposit
           streetMeters: Number(row.street_length),
           month,
           measuredOn: row.measured_on,
+        },
+      ];
+    });
+  }
+
+  async listDivisionExtents(
+    months: readonly ReferenceMonth[] | 'all',
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly DivisionExtent[]> {
+    const { rows } = await this.database
+      .executor()
+      .query<DivisionExtentRow>(DIVISION_EXTENTS_SQL, [
+        this.ibgeCode,
+        this.ibgeCode,
+        months === 'all' ? null : months.map((month) => month.firstDay()),
+        filter.administrativeDivisionIds,
+        filter.regionalDivisionIds,
+        filter.street ?? null,
+        filter.streetLengthMin ?? null,
+        filter.streetLengthMax ?? null,
+        limit,
+      ]);
+    return rows.flatMap((row) => {
+      const band = BAND_BY_COR[row.cor];
+      if (band === undefined) return [];
+      return [
+        {
+          month: ReferenceMonth.parse(row.month),
+          administrativeDivision: row.administrative_name,
+          regionalDivision: row.regional_name,
+          band,
+          meters: Number(row.meters),
         },
       ];
     });

@@ -1,3 +1,4 @@
+import type { DivisionExtent } from '../entities/division-extent.entity.js';
 import type { Division } from '../entities/division.entity.js';
 import type { SegmentPiece } from '../entities/segment-piece.entity.js';
 import type { BandExtents } from '../value-objects/quality-band.vo.js';
@@ -29,4 +30,15 @@ export interface PavementQualityRepository {
     filter: QualityFilter,
     limit: number,
   ): Promise<readonly SegmentPiece[]>;
+
+  /**
+   * A extensao de cada faixa por mes e par de divisoes, no recorte, em todos os meses ou so nos
+   * pedidos. Ordenada por mes, divisoes (ids, sem divisao por ultimo) e faixa. A extensao do
+   * logradouro (RN-10) vale por mes. Devolve no maximo `limit` linhas.
+   */
+  listDivisionExtents(
+    months: readonly ReferenceMonth[] | 'all',
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly DivisionExtent[]>;
 }

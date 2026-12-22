@@ -1,4 +1,5 @@
 import type { Clock } from '../../core/contracts/clock.js';
+import { ListDivisionExtentsUseCase } from './application/list-division-extents.usecase.js';
 import { ListDivisionsUseCase } from './application/list-divisions.usecase.js';
 import { ListReferenceMonthsUseCase } from './application/list-reference-months.usecase.js';
 import { ListSegmentPiecesUseCase } from './application/list-segment-pieces.usecase.js';
@@ -16,7 +17,7 @@ import type { PavementQualityRepository } from './domain/ports/pavement-quality.
 export interface PavementDependencies {
   readonly pavementQualityRepository: PavementQualityRepository;
   readonly clock: Clock;
-  /** Teto de linhas de uma resposta de segmentos (ADR 0002). */
+  /** Teto de linhas de uma resposta sem paginacao: segmentos e extensoes (ADRs 0002 e 0003). */
   readonly maxSegmentPieces: number;
   // intelicity:dependencies
 }
@@ -29,6 +30,10 @@ function createUseCases(deps: PavementDependencies) {
     listSegmentPieces: new ListSegmentPiecesUseCase(
       deps.pavementQualityRepository,
       deps.clock,
+      deps.maxSegmentPieces,
+    ),
+    listDivisionExtents: new ListDivisionExtentsUseCase(
+      deps.pavementQualityRepository,
       deps.maxSegmentPieces,
     ),
     // intelicity:usecases

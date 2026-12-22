@@ -1267,6 +1267,264 @@
           }
         ]
       }
+    },
+    "/v1/pavement/extents": {
+      "get": {
+        "summary": "Lista a extensão de cada faixa por mês e divisão.",
+        "tags": [
+          "pavement"
+        ],
+        "description": "Uma linha por mês, par de divisões (administrativa e regional) e faixa de qualidade, com a extensão em metros, o agrupamento (RN-03) e a cor. É a base da Visão geral: o painel soma e filtra no navegador os cartões, a distribuição por faixa, a evolução mês a mês (RF-VG-07) e o recorte por região. Sem month, devolve todos os meses; sem paginação, até PAVEMENT_SEGMENTS_MAX_ROWS linhas (ADR 0003).\n\n**Autorização:** qualquer credencial válida.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Mês de referência, AAAA-MM (opções em GET /v1/pavement/months, campo month). Ausente, o último mês consolidado (RN-04)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "administrative_division",
+            "required": false,
+            "description": "Divisão administrativa (ex.: bairro), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=administrative, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "regional_division",
+            "required": false,
+            "description": "Divisão regional (ex.: regional), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=regional, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "street",
+            "required": false,
+            "description": "Logradouro, pelo nome exato."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_min",
+            "required": false,
+            "description": "Extensão mínima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_max",
+            "required": false,
+            "description": "Extensão máxima do logradouro na cidade, em metros (RN-10)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "description": "Mês de referência, AAAA-MM: o valor do filtro de mês."
+                          },
+                          "month_start": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "Primeiro dia do mês, para o eixo de tempo."
+                          },
+                          "administrative_division": {
+                            "nullable": true,
+                            "description": "Divisão administrativa (ex.: bairro).",
+                            "type": "string"
+                          },
+                          "regional_division": {
+                            "nullable": true,
+                            "description": "Divisão regional (ex.: regional).",
+                            "type": "string"
+                          },
+                          "band": {
+                            "type": "string",
+                            "enum": [
+                              "excellent",
+                              "good",
+                              "fair",
+                              "poor",
+                              "very_poor"
+                            ],
+                            "description": "Faixa de qualidade (RN-01)."
+                          },
+                          "label": {
+                            "type": "string",
+                            "enum": [
+                              "Ótimo",
+                              "Bom",
+                              "Regular",
+                              "Ruim",
+                              "Péssimo"
+                            ],
+                            "description": "Nome da faixa: Ótimo, Bom, Regular, Ruim ou Péssimo."
+                          },
+                          "rank": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "Ordem da faixa, de 1 (Ótimo) a 5 (Péssimo)."
+                          },
+                          "color": {
+                            "type": "string",
+                            "description": "Cor da faixa no painel V2, em hexadecimal."
+                          },
+                          "quality_group": {
+                            "type": "string",
+                            "enum": [
+                              "Ótimo + Bom",
+                              "Regular",
+                              "Ruim + Péssimo"
+                            ],
+                            "description": "Agrupamento da faixa (RN-03): Ótimo + Bom, Regular ou Ruim + Péssimo."
+                          },
+                          "extension_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão da faixa neste mês e par de divisões, em metros; somar não conta nada duas vezes."
+                          }
+                        },
+                        "required": [
+                          "month",
+                          "month_start",
+                          "administrative_division",
+                          "regional_division",
+                          "band",
+                          "label",
+                          "rank",
+                          "color",
+                          "quality_group",
+                          "extension_meters"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Uma linha por mês, par de divisões e faixa: o painel soma e filtra no navegador (cartões, distribuição, evolução e regiões)."
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do schema (corpo, parâmetros ou cabeçalhos). Não repita sem corrigir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, expirada ou inválida. Repita só com uma credencial válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Credencial válida, sem permissão para esta rota. Uma nova tentativa não muda o resultado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "O mês pedido não tem dados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Divisão que a cidade não tem, extensão mínima maior que a máxima, ou recorte acima do teto de linhas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido. Repita depois do tempo indicado em Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado no servidor. Repita só se a operação for idempotente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
     }
   }
 }

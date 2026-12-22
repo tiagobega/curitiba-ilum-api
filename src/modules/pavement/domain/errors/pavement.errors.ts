@@ -31,6 +31,17 @@ export class TooManySegmentsError extends ValidationError {
   }
 }
 
+/** O recorte tem mais linhas de extensao do que uma resposta carrega (ADR 0003). */
+export class TooManyExtentRowsError extends ValidationError {
+  override readonly code = 'TOO_MANY_ROWS';
+
+  constructor(limit: number) {
+    super(
+      `The cut has more than ${String(limit)} extent rows. Narrow it with a month or division filter.`,
+    );
+  }
+}
+
 /** O filtro pede uma divisao que a cidade nao tem. */
 export class UnknownDivisionError extends ValidationError {
   override readonly code = 'UNKNOWN_DIVISION';
