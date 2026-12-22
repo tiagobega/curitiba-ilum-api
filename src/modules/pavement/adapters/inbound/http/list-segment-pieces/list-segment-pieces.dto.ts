@@ -4,12 +4,19 @@ import { isRepeatedMeasurement } from '../../../../domain/entities/segment-piece
 import {
   QUALITY_BAND_LABELS,
   QUALITY_BANDS,
+  QUALITY_GROUP_LABELS,
+  QUALITY_GROUPS,
+  qualityGroupOf,
+  type QualityGroup,
 } from '../../../../domain/value-objects/quality-band.vo.js';
 import { qualityFilterQuery, roundMeters } from '../common/quality-filter.dto.js';
 
 export const listSegmentPiecesQuery = z.object(qualityFilterQuery).strict();
 
 const LABELS = QUALITY_BANDS.map((band) => QUALITY_BAND_LABELS[band]) as [string, ...string[]];
+const GROUP_LABELS = (Object.keys(QUALITY_GROUPS) as QualityGroup[]).map(
+  (group) => QUALITY_GROUP_LABELS[group],
+) as [string, ...string[]];
 
 /**
  * So `data` no topo: o InteliLens achata o topo e as linhas nas mesmas colunas, e um `month` nos
@@ -46,7 +53,12 @@ export const listSegmentPiecesResponse = z.object({
           .min(1)
           .max(5)
           .describe('Ordem da faixa, de 1 (Ótimo) a 5 (Péssimo).'),
-        meters: z
+        quality_group: z
+          .enum(GROUP_LABELS)
+          .describe('Agrupamento da faixa (RN-03): Ótimo + Bom, Regular ou Ruim + Péssimo.'),
+        // `extension_` de proposito: o cartao do InteliLens so soma colunas com nome de quantidade
+        // (extens, metro, total...); `meters` seria contado por linha.
+        extension_meters: z
           .number()
           .int()
           .describe(
@@ -78,7 +90,8 @@ export function toListSegmentPiecesResponse(
       band: piece.band,
       label: QUALITY_BAND_LABELS[piece.band],
       rank: QUALITY_BANDS.indexOf(piece.band) + 1,
-      meters: roundMeters(piece.meters),
+      quality_group: QUALITY_GROUP_LABELS[qualityGroupOf(piece.band)],
+      extension_meters: roundMeters(piece.meters),
       month: piece.month.toString(),
       measured_on: piece.measuredOn,
       repeated: isRepeatedMeasurement(piece),

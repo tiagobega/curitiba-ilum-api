@@ -1125,7 +1125,16 @@
                             "maximum": 5,
                             "description": "Ordem da faixa, de 1 (Ótimo) a 5 (Péssimo)."
                           },
-                          "meters": {
+                          "quality_group": {
+                            "type": "string",
+                            "enum": [
+                              "Ótimo + Bom",
+                              "Regular",
+                              "Ruim + Péssimo"
+                            ],
+                            "description": "Agrupamento da faixa (RN-03): Ótimo + Bom, Regular ou Ruim + Péssimo."
+                          },
+                          "extension_meters": {
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991,
@@ -1157,7 +1166,8 @@
                           "band",
                           "label",
                           "rank",
-                          "meters",
+                          "quality_group",
+                          "extension_meters",
                           "month",
                           "measured_on",
                           "repeated"

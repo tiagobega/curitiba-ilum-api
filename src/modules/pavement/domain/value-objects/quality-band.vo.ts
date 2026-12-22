@@ -24,6 +24,20 @@ export const QUALITY_GROUPS = {
 
 export type QualityGroup = keyof typeof QUALITY_GROUPS;
 
+/** O nome de cada agrupamento como o painel mostra (RN-03). */
+export const QUALITY_GROUP_LABELS: Readonly<Record<QualityGroup, string>> = {
+  positive: 'Ótimo + Bom',
+  fair: 'Regular',
+  critical: 'Ruim + Péssimo',
+};
+
+/** O agrupamento a que a faixa pertence (RN-03). */
+export function qualityGroupOf(band: QualityBand): QualityGroup {
+  if (band === 'excellent' || band === 'good') return 'positive';
+  if (band === 'fair') return 'fair';
+  return 'critical';
+}
+
 /** Extensao, em metros, de cada faixa. Faixa sem segmento vale zero, nunca falta. */
 export type BandExtents = Readonly<Record<QualityBand, number>>;
 

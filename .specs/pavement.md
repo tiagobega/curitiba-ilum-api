@@ -77,7 +77,8 @@ Todos os números respeitam os mesmos filtros:
 
 5. **Segmentos** (`/v1/pavement/segments`): uma linha por parte de segmento de 100 m em cada par
    de divisões, no mês, com faixa, extensão, logradouro, extensão do logradouro, divisões e se a
-   faixa é dado repetido (RN-05). É a base do painel: o InteliLens liga os filtros às colunas e soma
+   faixa é dado repetido (RN-05), mais o agrupamento da faixa (`quality_group`, RN-03). A extensão
+   sai em `extension_meters`: o cartão do InteliLens só soma colunas com nome de quantidade. É a base do painel: o InteliLens liga os filtros às colunas e soma
    no navegador. O mês inteiro sai numa resposta só, até `PAVEMENT_SEGMENTS_MAX_ROWS` linhas; acima
    disso, 422 `TOO_MANY_SEGMENTS`, nunca linhas cortadas (ADR 0002). A soma de `meters` é a
    extensão avaliada do recorte, a mesma de `/indicators`.
