@@ -1,4 +1,5 @@
 import type { Division } from '../../../domain/entities/division.entity.js';
+import type { SegmentPiece } from '../../../domain/entities/segment-piece.entity.js';
 import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
 import {
   emptyBandExtents,
@@ -27,6 +28,8 @@ export interface MemorySegmentMonth {
   readonly band: QualityBand;
   readonly street: string | null;
   readonly stretches: readonly MemoryStretch[];
+  /** Dia da medicao (`AAAA-MM-DD`); ausente, o primeiro dia do mes. */
+  readonly measuredOn?: string;
 }
 
 export interface MemoryPavementData {
@@ -70,6 +73,77 @@ export class PavementQualityRepositoryMemory implements PavementQualityRepositor
   }
 
   measureBandExtents(month: ReferenceMonth, filter: QualityFilter): Promise<BandExtents> {
+    const extents = emptyBandExtents();
+    for (const { row, stretch } of this.selectedStretches(month, filter)) {
+      extents[row.band] += stretch.length;
+    }
+    return Promise.resolve(extents);
+  }
+
+  listSegmentPieces(
+    month: ReferenceMonth,
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly SegmentPiece[]> {
+    const names = new Map(
+      this.data.divisions.map((division) => [
+        `${division.system}:${String(division.id)}`,
+        division,
+      ]),
+    );
+    const nameOf = (system: DivisionSystem, id: number | null) =>
+      id === null ? null : (names.get(`${system}:${String(id)}`)?.name ?? null);
+
+    const pieces = new Map<string, { sort: number[]; piece: SegmentPiece }>();
+    for (const { row, stretch, streetMeters } of this.selectedStretches(month, filter)) {
+      const key = [
+        row.osmId,
+        row.segmentId,
+        stretch.administrativeDivisionId,
+        stretch.regionalDivisionId,
+      ].join(':');
+      const current = pieces.get(key);
+      if (current !== undefined) {
+        pieces.set(key, {
+          sort: current.sort,
+          piece: { ...current.piece, meters: current.piece.meters + stretch.length },
+        });
+        continue;
+      }
+      pieces.set(key, {
+        sort: [
+          row.osmId,
+          row.segmentId,
+          stretch.administrativeDivisionId ?? Number.MAX_SAFE_INTEGER,
+          stretch.regionalDivisionId ?? Number.MAX_SAFE_INTEGER,
+        ],
+        piece: {
+          segmentId: `${String(row.osmId)}-${String(row.segmentId)}`,
+          osmId: row.osmId,
+          street: row.street,
+          administrativeDivision: nameOf('administrative', stretch.administrativeDivisionId),
+          regionalDivision: nameOf('regional', stretch.regionalDivisionId),
+          band: row.band,
+          meters: stretch.length,
+          streetMeters,
+          month,
+          measuredOn: row.measuredOn ?? month.firstDay(),
+        },
+      });
+    }
+    // Mesma ordem do Postgres: segmento e depois os ids das divisoes, sem divisao por ultimo.
+    const ordered = [...pieces.values()].sort((a, b) => {
+      for (let index = 0; index < a.sort.length; index += 1) {
+        const difference = (a.sort[index] ?? 0) - (b.sort[index] ?? 0);
+        if (difference !== 0) return difference;
+      }
+      return 0;
+    });
+    return Promise.resolve(ordered.slice(0, limit).map(({ piece }) => piece));
+  }
+
+  /** Os trechos de 10 m do mes que passam no recorte, com a extensao do logradouro (RN-10). */
+  private *selectedStretches(month: ReferenceMonth, filter: QualityFilter) {
     const rows = this.data.segments.filter((segment) => segment.month === month.toString());
     const streetLengths = new Map<string | null, number>();
     for (const row of rows) {
@@ -78,19 +152,17 @@ export class PavementQualityRepositoryMemory implements PavementQualityRepositor
     const administrative = this.withDescendants('administrative', filter.administrativeDivisionIds);
     const regional = this.withDescendants('regional', filter.regionalDivisionIds);
 
-    const extents = emptyBandExtents();
     for (const row of rows) {
       if (filter.street !== undefined && row.street !== filter.street) continue;
-      const streetLength = streetLengths.get(row.street) ?? 0;
-      if (filter.streetLengthMin !== undefined && streetLength < filter.streetLengthMin) continue;
-      if (filter.streetLengthMax !== undefined && streetLength > filter.streetLengthMax) continue;
+      const streetMeters = streetLengths.get(row.street) ?? 0;
+      if (filter.streetLengthMin !== undefined && streetMeters < filter.streetLengthMin) continue;
+      if (filter.streetLengthMax !== undefined && streetMeters > filter.streetLengthMax) continue;
       for (const stretch of row.stretches) {
         if (!matches(administrative, stretch.administrativeDivisionId)) continue;
         if (!matches(regional, stretch.regionalDivisionId)) continue;
-        extents[row.band] += stretch.length;
+        yield { row, stretch, streetMeters };
       }
     }
-    return Promise.resolve(extents);
   }
 
   /** As divisoes escolhidas e todas as descendentes; `undefined` quando nao ha filtro. */

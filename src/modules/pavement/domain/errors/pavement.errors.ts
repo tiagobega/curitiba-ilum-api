@@ -20,6 +20,17 @@ export class NoPavementDataError extends NotFoundError {
   }
 }
 
+/** O recorte tem mais pecas de segmento do que uma resposta carrega (ADR 0002). */
+export class TooManySegmentsError extends ValidationError {
+  override readonly code = 'TOO_MANY_SEGMENTS';
+
+  constructor(limit: number) {
+    super(
+      `The cut has more than ${String(limit)} segment pieces. Narrow it with a division or street filter.`,
+    );
+  }
+}
+
 /** O filtro pede uma divisao que a cidade nao tem. */
 export class UnknownDivisionError extends ValidationError {
   override readonly code = 'UNKNOWN_DIVISION';

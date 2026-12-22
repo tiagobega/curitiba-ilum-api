@@ -23,6 +23,7 @@ export function createModules(core: Container): readonly ModuleDefinition[] {
       core.environment.PAVEMENT_IBGE_CODE,
     ),
     clock: core.clock,
+    maxSegmentPieces: core.environment.PAVEMENT_SEGMENTS_MAX_ROWS,
     // intelicity:pavement-dependencies
   });
   // intelicity:module-registrations

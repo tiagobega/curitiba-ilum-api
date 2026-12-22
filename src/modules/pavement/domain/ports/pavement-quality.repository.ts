@@ -1,4 +1,5 @@
 import type { Division } from '../entities/division.entity.js';
+import type { SegmentPiece } from '../entities/segment-piece.entity.js';
 import type { BandExtents } from '../value-objects/quality-band.vo.js';
 import type { DivisionSystem, QualityFilter } from '../value-objects/quality-filter.vo.js';
 import type { ReferenceMonth } from '../value-objects/reference-month.vo.js';
@@ -18,4 +19,14 @@ export interface PavementQualityRepository {
    * trechos de 10 m, e o filtro de divisao vale por trecho (RN-09).
    */
   measureBandExtents(month: ReferenceMonth, filter: QualityFilter): Promise<BandExtents>;
+
+  /**
+   * As pecas de segmento do mes, no recorte, ordenadas por segmento e divisao. Devolve no maximo
+   * `limit` pecas: quem chama pede uma a mais para saber se passou do teto.
+   */
+  listSegmentPieces(
+    month: ReferenceMonth,
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly SegmentPiece[]>;
 }

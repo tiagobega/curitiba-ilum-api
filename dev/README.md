@@ -28,7 +28,7 @@ Com o InteliLens da branch `dev` rodando em `http://localhost:3000`, cadastre um
 | URL base | vem do `servers` do spec: `http://localhost:3100` |
 | Autenticação | Basic, com `BASIC_AUTH_USERNAME` e `BASIC_AUTH_PASSWORD` do `.env` |
 
-Rotas para o painel: `/v1/pavement/indicators` (cartões, uma linha por `indicator`),
+Rotas para o painel: `/v1/pavement/segments` (base do painel: uma linha por segmento e divisão, para os filtros e somas do InteliLens), `/v1/pavement/indicators` (cartões, uma linha por `indicator`),
 `/v1/pavement/bands` (distribuição por faixa), e `/v1/pavement/months` e `/v1/pavement/divisions`
 como opções dos filtros `month`, `administrative_division` e `regional_division`. Todas respondem
 em `data[*]`.

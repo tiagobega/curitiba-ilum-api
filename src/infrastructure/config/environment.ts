@@ -62,6 +62,8 @@ const schema = z.object({
     .string()
     .regex(/^\d{7}$/, 'Use o codigo IBGE de 7 digitos.')
     .default('4106902'),
+  // Teto de linhas de GET /v1/pavement/segments: um mes inteiro sai numa resposta so (ADR 0002).
+  PAVEMENT_SEGMENTS_MAX_ROWS: z.coerce.number().int().min(1).max(1_000_000).default(200_000),
 });
 
 export type Environment = z.infer<typeof schema>;

@@ -5,6 +5,9 @@ import { listDivisionsController } from '../../../../../../src/modules/pavement/
 import { listQualityIndicatorsController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-quality-indicators/list-quality-indicators.controller.js';
 import { listQualityIndicatorsQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-quality-indicators/list-quality-indicators.dto.js';
 import { listReferenceMonthsController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-reference-months/list-reference-months.controller.js';
+import { listSegmentPiecesController } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-segment-pieces/list-segment-pieces.controller.js';
+import { listSegmentPiecesQuery } from '../../../../../../src/modules/pavement/adapters/inbound/http/list-segment-pieces/list-segment-pieces.dto.js';
+import { ListSegmentPiecesUseCase } from '../../../../../../src/modules/pavement/application/list-segment-pieces.usecase.js';
 import { ListDivisionsUseCase } from '../../../../../../src/modules/pavement/application/list-divisions.usecase.js';
 import { ListReferenceMonthsUseCase } from '../../../../../../src/modules/pavement/application/list-reference-months.usecase.js';
 import { SummarizeQualityUseCase } from '../../../../../../src/modules/pavement/application/summarize-quality.usecase.js';
@@ -203,6 +206,50 @@ describe('pavement.list-quality-indicators', () => {
           change: -40,
           change_unit: 'p.p.',
           assessment: 'improved',
+        },
+      ],
+    });
+  });
+});
+
+describe('pavement.list-segment-pieces', () => {
+  it('answers one row per segment piece, ready to be summed and filtered', async () => {
+    const route = listSegmentPiecesController({
+      listSegmentPieces: new ListSegmentPiecesUseCase(repository, clock, 100),
+    });
+    const query = listSegmentPiecesQuery.parse({ street: 'Rua A' });
+    expect((await route.handle(request(query))).body).toEqual({
+      month: '2026-11',
+      data: [
+        {
+          segment_id: '1-1',
+          osm_id: 1,
+          street: 'Rua A',
+          street_meters: 100,
+          administrative_division: 'Bom Retiro',
+          regional_division: 'Matriz',
+          band: 'good',
+          label: 'Bom',
+          rank: 2,
+          meters: 60,
+          month: '2026-11',
+          measured_on: '2026-11-01',
+          repeated: false,
+        },
+        {
+          segment_id: '1-1',
+          osm_id: 1,
+          street: 'Rua A',
+          street_meters: 100,
+          administrative_division: 'Centro',
+          regional_division: 'Matriz',
+          band: 'good',
+          label: 'Bom',
+          rank: 2,
+          meters: 40,
+          month: '2026-11',
+          measured_on: '2026-11-01',
+          repeated: false,
         },
       ],
     });

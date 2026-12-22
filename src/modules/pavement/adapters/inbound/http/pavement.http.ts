@@ -3,6 +3,7 @@ import { listBandSharesController } from './list-band-shares/list-band-shares.co
 import { listDivisionsController } from './list-divisions/list-divisions.controller.js';
 import { listQualityIndicatorsController } from './list-quality-indicators/list-quality-indicators.controller.js';
 import { listReferenceMonthsController } from './list-reference-months/list-reference-months.controller.js';
+import { listSegmentPiecesController } from './list-segment-pieces/list-segment-pieces.controller.js';
 // intelicity:entry-imports
 
 /** As rotas HTTP do modulo, uma por linha (ADR 0016). */
@@ -12,6 +13,7 @@ export function pavementHttp(usecases: PavementUseCases) {
     listDivisionsController(usecases),
     listBandSharesController(usecases),
     listQualityIndicatorsController(usecases),
+    listSegmentPiecesController(usecases),
     // intelicity:entries
   ];
 }

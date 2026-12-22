@@ -1,5 +1,6 @@
 import type { PostgresDatabase } from '../../../../../infrastructure/persistence/postgres/connection.js';
 import type { Division } from '../../../domain/entities/division.entity.js';
+import type { SegmentPiece } from '../../../domain/entities/segment-piece.entity.js';
 import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
 import {
   emptyBandExtents,
@@ -118,6 +119,53 @@ function bandExtentsSql(filtersStreetLength: boolean): string {
   GROUP BY m.cor`;
 }
 
+/**
+ * As pecas de segmento do mes: os trechos de 10 m agrupados por segmento e pelo par de divisoes. Mesmos
+ * parametros do `bandExtentsSql` com a extensao do logradouro sempre calculada (ela sai na linha), e
+ * $9 o limite de linhas.
+ */
+const SEGMENT_PIECES_SQL = `
+  WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
+  ${descendantsCte('reg', 'regional', '$5')},
+  measured AS (
+    SELECT f.osm_id, f.segment_id, f.cor, f.osm_name, f.data_iri, s.length, s.id_div_adm, s.id_div_reg
+    FROM qualidade_pav.fato_rugosidade f
+    JOIN public.segmentos_10m s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1 AND s.ibge_code = $2 AND f.data_filtro = $3::date
+      AND f.cor BETWEEN 1 AND 5
+  ),
+  streets AS (
+    SELECT osm_name, SUM(length) AS street_length FROM measured GROUP BY osm_name
+  )
+  SELECT m.osm_id, m.segment_id, m.cor, m.osm_name, to_char(m.data_iri, 'YYYY-MM-DD') AS measured_on,
+         da.div_adm_nome AS administrative_name, dr.div_reg_nome AS regional_name,
+         SUM(m.length) AS meters, st.street_length
+  FROM measured m
+  JOIN streets st ON st.osm_name IS NOT DISTINCT FROM m.osm_name
+  LEFT JOIN public.dim_div_adm da ON da.div_adm_id = m.id_div_adm
+  LEFT JOIN public.dim_div_reg dr ON dr.div_reg_id = m.id_div_reg
+  WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
+    AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
+    AND ($6::text IS NULL OR m.osm_name = $6::text)
+    AND ($7::float8 IS NULL OR st.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR st.street_length <= $8::float8)
+  GROUP BY m.osm_id, m.segment_id, m.cor, m.osm_name, m.data_iri, m.id_div_adm, m.id_div_reg,
+           da.div_adm_nome, dr.div_reg_nome, st.street_length
+  ORDER BY m.osm_id, m.segment_id, m.id_div_adm NULLS LAST, m.id_div_reg NULLS LAST
+  LIMIT $9`;
+
+interface SegmentPieceRow {
+  osm_id: string | number;
+  segment_id: string | number;
+  cor: number;
+  osm_name: string | null;
+  measured_on: string | null;
+  administrative_name: string | null;
+  regional_name: string | null;
+  meters: string | number;
+  street_length: string | number;
+}
+
 interface DivisionRow {
   id: string | number;
   name: string | null;
@@ -182,5 +230,43 @@ export class PavementQualityRepositoryPostgres implements PavementQualityReposit
       if (band !== undefined) extents[band] += Number(row.meters ?? 0);
     }
     return extents;
+  }
+
+  async listSegmentPieces(
+    month: ReferenceMonth,
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly SegmentPiece[]> {
+    const { rows } = await this.database
+      .executor()
+      .query<SegmentPieceRow>(SEGMENT_PIECES_SQL, [
+        this.ibgeCode,
+        this.ibgeCode,
+        month.firstDay(),
+        filter.administrativeDivisionIds,
+        filter.regionalDivisionIds,
+        filter.street ?? null,
+        filter.streetLengthMin ?? null,
+        filter.streetLengthMax ?? null,
+        limit,
+      ]);
+    return rows.flatMap((row) => {
+      const band = BAND_BY_COR[row.cor];
+      if (band === undefined) return [];
+      return [
+        {
+          segmentId: `${String(row.osm_id)}-${String(row.segment_id)}`,
+          osmId: Number(row.osm_id),
+          street: row.osm_name,
+          administrativeDivision: row.administrative_name,
+          regionalDivision: row.regional_name,
+          band,
+          meters: Number(row.meters),
+          streetMeters: Number(row.street_length),
+          month,
+          measuredOn: row.measured_on,
+        },
+      ];
+    });
   }
 }

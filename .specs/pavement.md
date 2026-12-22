@@ -75,6 +75,13 @@ Todos os números respeitam os mesmos filtros:
    Ótimo + Bom, Regular, Ruim + Péssimo), com valor, variação e se ela é melhora ou piora
    (RF-VG-02 a 04). A variação que aparece como 0,0 é `unchanged`, nunca melhora nem piora.
 
+5. **Segmentos** (`/v1/pavement/segments`): uma linha por parte de segmento de 100 m em cada par
+   de divisões, no mês, com faixa, extensão, logradouro, extensão do logradouro, divisões e se a
+   faixa é dado repetido (RN-05). É a base do painel: o InteliLens liga os filtros às colunas e soma
+   no navegador. O mês inteiro sai numa resposta só, até `PAVEMENT_SEGMENTS_MAX_ROWS` linhas; acima
+   disso, 422 `TOO_MANY_SEGMENTS`, nunca linhas cortadas (ADR 0002). A soma de `meters` é a
+   extensão avaliada do recorte, a mesma de `/indicators`.
+
 Tempo percorrido, detecções, recapeamentos e classificação viária não têm rota: não há fonte para
 Curitiba (RN-11).
 

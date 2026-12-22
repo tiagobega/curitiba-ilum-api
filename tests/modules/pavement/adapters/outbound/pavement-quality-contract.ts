@@ -106,5 +106,57 @@ export function describePavementQualityContract(
         await (await repository()).measureBandExtents(ReferenceMonth.parse('2026-09'), NO_FILTER),
       ).toEqual({ excellent: 0, good: 0, fair: 0, poor: 0, very_poor: 0 });
     });
+
+    const piece = (
+      segmentId: string,
+      street: string,
+      administrativeDivision: string,
+      regionalDivision: string,
+      band: string,
+      meters: number,
+      streetMeters: number,
+    ) => ({
+      segmentId,
+      osmId: Number(segmentId.split('-')[0]),
+      street,
+      administrativeDivision,
+      regionalDivision,
+      band,
+      meters,
+      streetMeters,
+      month: NOVEMBER,
+      measuredOn: '2026-11-01',
+    });
+
+    it('lists one piece per segment and division pair, in segment order', async () => {
+      const pieces = await (await repository()).listSegmentPieces(NOVEMBER, NO_FILTER, 100);
+      expect(pieces).toEqual([
+        piece('1-1', 'Rua A', 'Bom Retiro', 'Matriz', 'good', 60, 100),
+        piece('1-1', 'Rua A', 'Centro', 'Matriz', 'good', 40, 100),
+        piece('2-1', 'Rua B', 'Centro', 'Boa Vista', 'very_poor', 100, 100),
+        piece('3-1', 'Rua C', 'Bom Retiro', 'Matriz', 'fair', 50, 50),
+      ]);
+    });
+
+    it('applies the same cut as the band extents', async () => {
+      const repo = await repository();
+      const cut = filter({ administrativeDivisionIds: [12] });
+      const pieces = await repo.listSegmentPieces(NOVEMBER, cut, 100);
+      expect(pieces.map(({ segmentId, meters }) => [segmentId, meters])).toEqual([
+        ['1-1', 40],
+        ['2-1', 100],
+      ]);
+      const extents = await repo.measureBandExtents(NOVEMBER, cut);
+      const sum = pieces.reduce((total, { meters }) => total + meters, 0);
+      expect(sum).toBe(Object.values(extents).reduce((total, meters) => total + meters, 0));
+    });
+
+    it('stops at the limit', async () => {
+      const pieces = await (await repository()).listSegmentPieces(NOVEMBER, NO_FILTER, 2);
+      expect(pieces.map(({ segmentId, meters }) => [segmentId, meters])).toEqual([
+        ['1-1', 60],
+        ['1-1', 40],
+      ]);
+    });
   });
 }

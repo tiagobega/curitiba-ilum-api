@@ -14,6 +14,11 @@ export type {
   ListReferenceMonthsUseCase,
 } from './application/list-reference-months.usecase.js';
 export type {
+  ListSegmentPiecesInput,
+  ListSegmentPiecesOutput,
+  ListSegmentPiecesUseCase,
+} from './application/list-segment-pieces.usecase.js';
+export type {
   SummarizeQualityInput,
   SummarizeQualityOutput,
   SummarizeQualityUseCase,
