@@ -100,7 +100,7 @@ nenhum valor da requisição é concatenado no SQL. São duas etapas, com uma ba
 | Ponto | Dicionário | API | Motivo |
 | --- | --- | --- | --- |
 | Fato com segmentos | `osm_id \|\| '-' \|\| segment_id` | `osm_id = osm_id AND segment_id = segment_id` | a expressão concatenada impede o uso de índice (ADR 0001) |
-| Segmentos com dimensões | `JOIN` | `LEFT JOIN` | um trecho sem divisão continua na soma, com a divisão nula |
+| Segmentos com dimensões | `JOIN` | divisões gravadas à parte, ligadas por `LEFT JOIN` na leitura | um trecho sem divisão continua na soma, com a divisão nula |
 | Repetição de 10 em 10 m | uma linha por trecho | trechos somados | devolve o segmento, não dez linhas iguais |
 
 **Por que somar os trechos.** A nota vale para 100 m, mas a divisão é de cada trecho de 10 m. Um segmento
@@ -152,8 +152,16 @@ E uma rota de ação:
 | --- | --- | --- |
 | `POST /refresh` | traz da origem os meses novos ou corrigidos e responde ao terminar | `loaded_months`, `empty_months` e `unchanged_months` |
 
-Um segundo pedido durante a atualização recebe 409. Com a origem fora do ar, a resposta é 503, e as outras rotas
-seguem com os últimos dados.
+Como usar a atualização:
+
+- **Quando:** só ela traz dado novo. Depois de um 200 com meses em `loaded_months`, o painel precisa recarregar as
+  outras rotas.
+- **Corpo:** nenhum. Não envie `content-type: application/json` com o corpo vazio, porque a API responde 400.
+- **Repetir:** pode ser repetida. Sem novidade na origem, nada é gravado.
+- **Pedido simultâneo:** só uma atualização roda por vez. O segundo pedido recebe 409.
+- **Origem fora do ar:** a resposta é 503, e as outras rotas seguem com os últimos dados.
+- **Tempo:** depende de quantos meses mudaram. Se a conexão cair antes da resposta, a atualização continua no
+  servidor. A primeira carga, com todo o histórico, deve ser feita pelo comando do `docs/runbook.md`.
 
 Fora do `/v1` há `/health/live`, `/health/ready` (consulta o banco) e `/docs`. O contrato completo, campo a
 campo, está em `docs/openapi.json`.
@@ -255,6 +263,12 @@ Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.
   "threshold": "3 meses seguidos de alta, com pelo menos 1.000 m avaliados em cada mês" }
 ```
 
+`POST /v1/pavement/refresh`, depois de a origem corrigir outubro:
+
+```json
+{ "loaded_months": ["2026-10"], "empty_months": [], "unchanged_months": 22 }
+```
+
 ### Regras de cálculo
 
 - O percentual é sempre sobre a extensão avaliada do recorte, não sobre a malha da cidade.
@@ -276,14 +290,18 @@ O corpo é sempre `{ "code", "message", "request_id" }`.
 | Status | `code` | Quando |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | parâmetro desconhecido ou em formato inválido |
+| 400 | `BAD_REQUEST` | `content-type` JSON com o corpo vazio, em `/refresh` |
 | 401 | `UNAUTHORIZED` | sem credencial, ou credencial errada |
 | 404 | `REFERENCE_MONTH_NOT_AVAILABLE`, `NO_PAVEMENT_DATA` | mês sem dados, ou cidade sem nenhum dado |
+| 409 | `REFRESH_IN_PROGRESS` | já existe uma atualização em andamento |
+| 409 | `MONTH_LOAD_MISMATCH` | a soma gravada de um mês não bateu com a da origem. O mês foi desfeito; peça de novo |
 | 422 | `UNKNOWN_DIVISION` | divisão que a cidade não tem |
 | 422 | `UNKNOWN_DIVISION_LEVEL` | nível que o sistema de divisão não tem |
 | 422 | `VALIDATION_ERROR` | extensão mínima maior que a máxima |
 | 422 | `TOO_MANY_SEGMENTS`, `TOO_MANY_ROWS` | passou de `PAVEMENT_SEGMENTS_MAX_ROWS` (padrão 200.000). A API recusa em vez de cortar linhas |
 | 429 | `TOO_MANY_REQUESTS` | mais de 100 requisições por minuto por IP, no padrão |
-| 500 | `INTERNAL_ERROR` | erro inesperado, inclusive banco inacessível |
+| 500 | `INTERNAL_ERROR` | erro inesperado, inclusive base própria inacessível |
+| 503 | `DEPENDENCY_UNAVAILABLE` | em `/refresh`, a base de origem não respondeu ou não foi configurada |
 
 ## 4. O que isso cobre do painel V2
 
@@ -370,7 +388,7 @@ integração com Postgres também passaram. A execução foi em Node 22; o proje
 | --- | --- | --- |
 | Módulo com portas e adapters | `src/modules/pavement/` | domínio, casos de uso, rotas e banco separados; os marcadores `intelicity:` da CLI foram mantidos |
 | Composition root | `src/composition/` | escolhe o adapter Postgres e monta o módulo uma vez |
-| Contrato de rota | `defineRoute` em `src/apps/api/http-route.ts` | as dez rotas declaram autorização, schema, erros e descrição |
+| Contrato de rota | `defineRoute` em `src/apps/api/http-route.ts` | as onze rotas declaram autorização, schema, erros e descrição |
 | Autorização por rota | `AUTHENTICATED` | sem regra declarada, a rota responde 403 |
 | Autenticação Basic | `src/infrastructure/auth/basic/` | credencial única, por variável de ambiente |
 | Borda HTTP | `src/apps/api/app.ts` | helmet, CORS fechado por padrão, limite por IP e tamanho do corpo |
@@ -397,8 +415,7 @@ idempotência, cliente HTTP resiliente e o utilitário de paginação.
 | --- | --- | --- | --- |
 | Paginação de `/segments`, `/extents`, `/streets`, `/band-changes` e `/alerts` | listagem que cresce é paginada | resposta única, com teto de linhas | desvio registrado (ADRs 0002, 0003 e 0004): o InteliLens não pagina |
 | `/months` e `/divisions` sem página | dispensada quando o tamanho é naturalmente limitado | justificado na descrição da rota | dentro do padrão |
-| Banco inacessível | `DependencyUnavailableError`, 503 | 500 `INTERNAL_ERROR` | o adapter não traduz o erro do driver |
-| `docs/domain.md` | linguagem e regras do negócio | seções ainda com o texto do template | a preencher; o conteúdo está na spec |
+| Banco inacessível | `DependencyUnavailableError`, 503 | 503 para a origem; 500 `INTERNAL_ERROR` para a base própria | falta traduzir o erro nos adapters da base própria |
 | `performance/smoke.js` | adaptado ao serviço | o smoke só chama `/health/live` | a completar |
 | Versão da factory | atualizar com `intelicity backend update` | `v0.8.0`, com a `v0.12.0` já publicada | a atualizar |
 

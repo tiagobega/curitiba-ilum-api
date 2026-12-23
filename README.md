@@ -22,6 +22,18 @@ O `pnpm dev` roda no host e não sobe as próprias dependências. Elas estão no
 Commit o `pnpm-lock.yaml` gerado pelo primeiro install. O build Docker e o CI exigem lockfile
 congelado de propósito.
 
+## Dados do pavimento
+
+São duas bases (ADRs 0005 e 0006):
+
+| Variável | Base | Uso |
+| --- | --- | --- |
+| `DATABASE_URL` | própria, com escrita | tudo o que a API precisa. Crie as tabelas com `pnpm db:migrate` |
+| `SOURCE_DATABASE_URL` | origem, somente leitura | consultada só quando alguém pede `POST /v1/pavement/refresh` |
+
+Sem a primeira carga, as rotas respondem 404. Para rodar com dados sintéticos, siga `dev/README.md`; para
+instalar e operar, `docs/runbook.md`. As rotas, com exemplos e erros, estão em `docs/api-pavimento.md`.
+
 ## Comece por aqui
 
 Leia **[`docs/padroes/00-comece-aqui.md`](docs/padroes/00-comece-aqui.md)**. É o roteiro do primeiro

@@ -222,7 +222,7 @@ nenhum valor da requisição é concatenado no SQL. São duas etapas, com uma ba
 <tr>
 <td>Segmentos com dimensões</td>
 <td><code>JOIN</code></td>
-<td><code>LEFT JOIN</code></td>
+<td>divisões gravadas à parte, ligadas por <code>LEFT JOIN</code> na leitura</td>
 <td>um trecho sem divisão continua na soma, com a divisão nula</td>
 </tr>
 <tr>
@@ -354,8 +354,17 @@ medição.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Um segundo pedido durante a atualização recebe 409. Com a origem fora do ar, a resposta é 503, e as outras rotas
-seguem com os últimos dados.</p>
+<p>Como usar a atualização:</p>
+<ul class="requirements">
+<li><strong>Quando:</strong> só ela traz dado novo. Depois de um 200 com meses em <code>loaded_months</code>, o painel precisa recarregar as
+  outras rotas.</li>
+<li><strong>Corpo:</strong> nenhum. Não envie <code>content-type: application/json</code> com o corpo vazio, porque a API responde 400.</li>
+<li><strong>Repetir:</strong> pode ser repetida. Sem novidade na origem, nada é gravado.</li>
+<li><strong>Pedido simultâneo:</strong> só uma atualização roda por vez. O segundo pedido recebe 409.</li>
+<li><strong>Origem fora do ar:</strong> a resposta é 503, e as outras rotas seguem com os últimos dados.</li>
+<li><strong>Tempo:</strong> depende de quantos meses mudaram. Se a conexão cair antes da resposta, a atualização continua no
+  servidor. A primeira carga, com todo o histórico, deve ser feita pelo comando do <code>docs/runbook.md</code>.</li>
+</ul>
 <p>Fora do <code>/v1</code> há <code>/health/live</code>, <code>/health/ready</code> (consulta o banco) e <code>/docs</code>. O contrato completo, campo a
 campo, está em <code>docs/openapi.json</code>.</p>
 <h3>Filtros</h3>
@@ -472,6 +481,9 @@ Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.</p>
   &quot;unit&quot;: &quot;p.p.&quot;, &quot;detail&quot;: &quot;25,5% → 26,5% → 35,7% → 41,8%&quot;,
   &quot;threshold&quot;: &quot;3 meses seguidos de alta, com pelo menos 1.000 m avaliados em cada mês&quot; }
 </code></pre>
+<p><code>POST /v1/pavement/refresh</code>, depois de a origem corrigir outubro:</p>
+<pre><code class="language-json">{ &quot;loaded_months&quot;: [&quot;2026-10&quot;], &quot;empty_months&quot;: [], &quot;unchanged_months&quot;: 22 }
+</code></pre>
 <h3>Regras de cálculo</h3>
 <ul class="requirements">
 <li>O percentual é sempre sobre a extensão avaliada do recorte, não sobre a malha da cidade.</li>
@@ -503,6 +515,11 @@ Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.</p>
 <td>parâmetro desconhecido ou em formato inválido</td>
 </tr>
 <tr>
+<td>400</td>
+<td><code>BAD_REQUEST</code></td>
+<td><code>content-type</code> JSON com o corpo vazio, em <code>/refresh</code></td>
+</tr>
+<tr>
 <td>401</td>
 <td><code>UNAUTHORIZED</code></td>
 <td>sem credencial, ou credencial errada</td>
@@ -511,6 +528,16 @@ Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.</p>
 <td>404</td>
 <td><code>REFERENCE_MONTH_NOT_AVAILABLE</code>, <code>NO_PAVEMENT_DATA</code></td>
 <td>mês sem dados, ou cidade sem nenhum dado</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>REFRESH_IN_PROGRESS</code></td>
+<td>já existe uma atualização em andamento</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>MONTH_LOAD_MISMATCH</code></td>
+<td>a soma gravada de um mês não bateu com a da origem. O mês foi desfeito; peça de novo</td>
 </tr>
 <tr>
 <td>422</td>
@@ -540,7 +567,12 @@ Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.</p>
 <tr>
 <td>500</td>
 <td><code>INTERNAL_ERROR</code></td>
-<td>erro inesperado, inclusive banco inacessível</td>
+<td>erro inesperado, inclusive base própria inacessível</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>DEPENDENCY_UNAVAILABLE</code></td>
+<td>em <code>/refresh</code>, a base de origem não respondeu ou não foi configurada</td>
 </tr>
 </tbody>
 </table></div></section><section id="painel" aria-labelledby="painel-t"><p class="section-label">Parte 1 · Objetivo</p><h2 id="painel-t">O que isso cobre do painel V2</h2><div class="bar" role="img" aria-label="13 elementos prontos, 3 deriváveis e 6 sem dado ou fora do escopo, de 22"><span class="b1" style="width:59.09090909090909%">13 prontos</span><span class="b2" style="width:13.636363636363635%">3 deriváveis</span><span class="b3" style="width:27.27272727272727%">6 faltam ou fora</span></div><p><strong>Pronto</strong>: a API entrega o número. <strong>Derivável</strong>: as linhas trazem o dado, e o painel precisa somar ou
@@ -767,7 +799,7 @@ integração com Postgres também passaram. A execução foi em Node 22; o proje
 <tr>
 <td>Contrato de rota</td>
 <td><code>defineRoute</code> em <code>src/apps/api/http-route.ts</code></td>
-<td>as dez rotas declaram autorização, schema, erros e descrição</td>
+<td>as onze rotas declaram autorização, schema, erros e descrição</td>
 </tr>
 <tr>
 <td>Autorização por rota</td>
@@ -868,14 +900,8 @@ idempotência, cliente HTTP resiliente e o utilitário de paginação.</p></sect
 <tr>
 <td>Banco inacessível</td>
 <td><code>DependencyUnavailableError</code>, 503</td>
-<td>500 <code>INTERNAL_ERROR</code></td>
-<td>o adapter não traduz o erro do driver</td>
-</tr>
-<tr>
-<td><code>docs/domain.md</code></td>
-<td>linguagem e regras do negócio</td>
-<td>seções ainda com o texto do template</td>
-<td>a preencher; o conteúdo está na spec</td>
+<td>503 para a origem; 500 <code>INTERNAL_ERROR</code> para a base própria</td>
+<td>falta traduzir o erro nos adapters da base própria</td>
 </tr>
 <tr>
 <td><code>performance/smoke.js</code></td>
