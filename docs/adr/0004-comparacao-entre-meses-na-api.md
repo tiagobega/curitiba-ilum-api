@@ -22,7 +22,7 @@ requisito em cada painel.
 **O InteliLens passa a comparar meses.** Serviria a outros painéis, mas levaria as regras de pavimento
 (RN-17, RN-23) para uma ferramenta genérica. Descartada.
 
-**Preparar os resultados no banco, com uma View ou tabela.** É o caminho do app padrão, mas hoje não é
+**Preparar os resultados no banco, na carga mensal.** É o caminho do app padrão, mas hoje não é
 possível: a base de origem é de outro time e somente leitura (ADR 0001), e o banco próprio do Ilum ainda
 não está pronto. Adiada; ver "Caminho futuro".
 
@@ -53,31 +53,38 @@ Quatro rotas de leitura, com os mesmos filtros das outras: `/streets`, `/divisio
 - Mudar um limite de alerta exige nova versão da API. Se a prefeitura precisar ajustá-los, eles viram
   configuração.
 
-## Caminho futuro: View no banco do Ilum
+## Caminho futuro: resumo calculado na carga mensal
 
-Esta API é de transição. No app padrão, com o Ilum completo e os bancos separados, a expectativa é que o
-dado já entre no banco do Ilum e uma View o entregue pronto para leitura.
+Esta API é de transição. No app padrão, com o Ilum completo, cada cidade terá o próprio banco. A qualidade
+do pavimento é apurada uma vez por mês, então não há motivo para refazer a conta a cada leitura.
 
-**Por que é melhor.** Com banco próprio, o time pode criar Views e índices. A preparação do dado fica
-perto dele, qualquer consumidor lê o mesmo resultado, e as junções e somas saem da API. Se o
-resultado ficar guardado, também deixam de ser refeitas a cada chamada.
+**Direção.** A carga mensal calcula o mês e grava uma **tabela de resumo** no banco da cidade. A API só lê
+essa tabela, filtra e soma. O cálculo pesado, a soma dos trechos de 10 m, acontece uma vez por mês.
 
-**O que muda aqui.** Só o adapter do Postgres, que passa a ler a View. As rotas e o contrato com o
+**O que a tabela guarda.** Metros por mês, segmento, par de divisões e faixa, com a faixa do mês anterior.
+Totais, percentuais e ranking não vão prontos, porque mudam com o filtro escolhido no painel: a API os
+soma a partir do resumo. As regras de comparação e alerta (RN-17, RN-23) continuam na API, num código só
+para todas as cidades.
+
+**Por que não uma View.**
+
+- View comum: refaz a conta a cada leitura. Só vale se outro sistema ler o banco direto e precisar de um
+  formato estável.
+- View materializada: guarda o resultado, mas cada atualização recalcula o histórico inteiro. A tabela
+  grava só o mês que entrou.
+
+**Cuidados da carga.**
+
+- Rodar a mesma carga duas vezes dá o mesmo resultado.
+- O mês só aparece para a API depois de completo, e precisa estar pronto até o dia 3 (RN-04).
+- Corrigir um mês exige recalcular também o seguinte, que se compara com ele.
+
+**O que muda aqui.** Só o adapter do Postgres, que passa a ler o resumo. As rotas e o contrato com o
 InteliLens podem continuar iguais, porque os casos de uso dependem da porta
 `PavementQualityRepository`, e não das tabelas. A suíte de contrato dos adapters confere a troca.
 
-**Quando revisar esta decisão.** Quando as três condições valerem:
+**Quando trocar.** Quando o banco da cidade estiver em uso, a carga mensal entrar nele e o resumo devolver
+os mesmos números das rotas atuais, para os mesmos meses e filtros.
 
-1. o banco do Ilum está em uso, separado da base de origem;
-2. a carga mensal de pavimento entra nele;
-3. a View devolve os mesmos números das rotas atuais, para os mesmos meses e filtros.
-
-**O que ainda precisa ser definido**, numa ADR nova que substitua esta:
-
-- o que a View entrega: só as junções e somas, ou também as regras de comparação e alerta (RN-17, RN-23).
-  A regra deve ficar num lugar só;
-- View comum ou materializada: a comum refaz a conta a cada leitura; a materializada guarda o resultado e
-  precisa ser atualizada a cada carga;
-- se o InteliLens continua lendo pela API ou direto da View. Lendo direto, autenticação, validação de
-  filtros e contrato precisam de outro responsável;
-- nome, colunas e dono da View. Nada disso existe ainda, e esta ADR não presume.
+**O que ainda precisa ser definido**, numa ADR nova que substitua esta: quem executa a carga, e o nome, as
+colunas e o dono da tabela. Nada disso existe ainda, e esta ADR não presume.

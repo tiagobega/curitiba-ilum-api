@@ -288,9 +288,9 @@ comparava meses e dependia só da faixa passou a vir calculado da API (ADR 0004)
 consulta hoje, e não há campo nem alerta reservado para ele. Antes de ele entrar, é preciso definir como
 recortar o município (os dados são separados por contrato, não por código IBGE) e o acesso às imagens.
 
-**Esta API é de transição.** No app padrão, com o Ilum completo e os bancos separados, a expectativa é que o dado
-entre no banco do Ilum e uma View o entregue pronto. As rotas podem continuar iguais: muda só o adapter que lê o
-banco. As condições para a troca e o que falta definir estão na ADR 0004, em "Caminho futuro".
+**Esta API é de transição.** No app padrão, cada cidade terá o próprio banco. Como a qualidade do pavimento é
+apurada uma vez por mês, a carga mensal calcula e grava uma tabela de resumo, e a API só lê. As rotas podem
+continuar iguais: muda só o adapter que lê o banco. As condições para a troca e o que falta definir estão na ADR 0004, em "Caminho futuro".
 
 **As divisões têm outra forma.** O protótipo usa uma hierarquia só (RPA que contém bairros). O banco tem
 dois sistemas independentes, administrativo e regional. O `parent_name` de `/divisions` só liga níveis do
