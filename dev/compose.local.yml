@@ -1,0 +1,5 @@
+# Só desta máquina: a 5432 do host já é do Postgres de outro projeto (obras-backend).
+services:
+  postgres:
+    ports: !override
+      - '127.0.0.1:5433:5432'

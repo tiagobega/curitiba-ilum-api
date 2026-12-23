@@ -1,0 +1,6 @@
+# API local lendo o banco REAL (SOURCE_DATABASE_URL do .env, somente leitura; exige a rede da Intelicity).
+# Some por último aos outros arquivos; sem ele, a API volta para a base sintética.
+services:
+  api:
+    environment:
+      DATABASE_URL: ${SOURCE_DATABASE_URL:?preencha SOURCE_DATABASE_URL no .env}
