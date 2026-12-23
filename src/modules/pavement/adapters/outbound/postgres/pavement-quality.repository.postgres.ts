@@ -71,6 +71,31 @@ function divisionsInUseSql(system: DivisionSystem): string {
   SELECT id, name, nickname, level, level_name, parent_id FROM tree`;
 }
 
+/**
+ * Os trechos de 10 m da cidade ($2) somados por segmento e par de divisoes, uma vez so: juntar os
+ * trechos crus com o fato repetiria a soma a cada mes. A extensao do logradouro sai depois por janela,
+ * e nao por juncao pelo nome: `IS NOT DISTINCT FROM` nao aceita hash, e com as 10 mil ruas da base
+ * real a consulta passava de 55 s. O PARTITION BY tambem agrupa os nomes nulos.
+ */
+const PIECES_CTE = `pieces AS MATERIALIZED (
+    SELECT osm_id, segment_id, id_div_adm, id_div_reg, SUM(length) AS length
+    FROM public.segmentos_10m
+    WHERE ibge_code = $2
+    GROUP BY osm_id, segment_id, id_div_adm, id_div_reg
+  )`;
+
+/**
+ * Os nomes das divisoes que a cidade usa. As dimensoes sao nacionais (milhares de linhas, sem indice
+ * no id): com o filtro de extensao o planejador subestima as linhas e as percorreria uma vez por peca.
+ */
+const DIVISION_NAMES_CTE = `adm_names AS MATERIALIZED (
+    SELECT div_adm_id AS id, div_adm_nome AS name FROM public.dim_div_adm
+    WHERE div_adm_id IN (SELECT id_div_adm FROM pieces)
+  ), reg_names AS MATERIALIZED (
+    SELECT div_reg_id AS id, div_reg_nome AS name FROM public.dim_div_reg
+    WHERE div_reg_id IN (SELECT id_div_reg FROM pieces)
+  )`;
+
 function descendantsCte(name: string, system: DivisionSystem, parameter: string): string {
   const d = DIVISION_SOURCES[system];
   return `${name} AS (
@@ -90,31 +115,24 @@ function bandExtentsSql(filtersStreetLength: boolean): string {
   WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
   ${descendantsCte('reg', 'regional', '$5')},
   measured AS (
-    SELECT f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg
+    SELECT f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg${
+      filtersStreetLength ? ', SUM(s.length) OVER (PARTITION BY f.osm_name) AS street_length' : ''
+    }
     FROM qualidade_pav.fato_rugosidade f
     JOIN public.segmentos_10m s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
     WHERE f.ibge_code = $1 AND s.ibge_code = $2 AND f.data_filtro = $3::date
       -- Fora da escala nao entra em numero nenhum, nem na extensao do logradouro (spec, "Faixas").
       AND f.cor BETWEEN 1 AND 5
-  )${
-    filtersStreetLength
-      ? `,
-  streets AS (
-    SELECT osm_name, SUM(length) AS street_length FROM measured GROUP BY osm_name
-  )`
-      : ''
-  }
+  )
   SELECT m.cor, SUM(m.length) AS meters
-  FROM measured m${
-    filtersStreetLength ? ' JOIN streets st ON st.osm_name IS NOT DISTINCT FROM m.osm_name' : ''
-  }
+  FROM measured m
   WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
     AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
     AND ($6::text IS NULL OR m.osm_name = $6::text)${
       filtersStreetLength
         ? `
-    AND ($7::float8 IS NULL OR st.street_length >= $7::float8)
-    AND ($8::float8 IS NULL OR st.street_length <= $8::float8)`
+    AND ($7::float8 IS NULL OR m.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR m.street_length <= $8::float8)`
         : ''
     }
   GROUP BY m.cor`;
@@ -128,30 +146,29 @@ function bandExtentsSql(filtersStreetLength: boolean): string {
 const SEGMENT_PIECES_SQL = `
   WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
   ${descendantsCte('reg', 'regional', '$5')},
+  ${PIECES_CTE},
+  ${DIVISION_NAMES_CTE},
   measured AS (
-    SELECT f.osm_id, f.segment_id, f.cor, f.osm_name, f.data_iri, s.length, s.id_div_adm, s.id_div_reg
+    SELECT f.osm_id, f.segment_id, f.cor, f.osm_name, f.data_iri, s.length, s.id_div_adm, s.id_div_reg,
+           SUM(s.length) OVER (PARTITION BY f.osm_name) AS street_length
     FROM qualidade_pav.fato_rugosidade f
-    JOIN public.segmentos_10m s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
-    WHERE f.ibge_code = $1 AND s.ibge_code = $2 AND f.data_filtro = $3::date
+    JOIN pieces s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1 AND f.data_filtro = $3::date
       AND f.cor BETWEEN 1 AND 5
-  ),
-  streets AS (
-    SELECT osm_name, SUM(length) AS street_length FROM measured GROUP BY osm_name
   )
   SELECT m.osm_id, m.segment_id, m.cor, m.osm_name, to_char(m.data_iri, 'YYYY-MM-DD') AS measured_on,
-         da.div_adm_nome AS administrative_name, dr.div_reg_nome AS regional_name,
-         SUM(m.length) AS meters, st.street_length
+         da.name AS administrative_name, dr.name AS regional_name,
+         SUM(m.length) AS meters, m.street_length
   FROM measured m
-  JOIN streets st ON st.osm_name IS NOT DISTINCT FROM m.osm_name
-  LEFT JOIN public.dim_div_adm da ON da.div_adm_id = m.id_div_adm
-  LEFT JOIN public.dim_div_reg dr ON dr.div_reg_id = m.id_div_reg
+  LEFT JOIN adm_names da ON da.id = m.id_div_adm
+  LEFT JOIN reg_names dr ON dr.id = m.id_div_reg
   WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
     AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
     AND ($6::text IS NULL OR m.osm_name = $6::text)
-    AND ($7::float8 IS NULL OR st.street_length >= $7::float8)
-    AND ($8::float8 IS NULL OR st.street_length <= $8::float8)
+    AND ($7::float8 IS NULL OR m.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR m.street_length <= $8::float8)
   GROUP BY m.osm_id, m.segment_id, m.cor, m.osm_name, m.data_iri, m.id_div_adm, m.id_div_reg,
-           da.div_adm_nome, dr.div_reg_nome, st.street_length
+           da.name, dr.name, m.street_length
   ORDER BY m.osm_id, m.segment_id, m.id_div_adm NULLS LAST, m.id_div_reg NULLS LAST
   LIMIT $9`;
 
@@ -169,38 +186,46 @@ interface SegmentPieceRow {
 
 /**
  * A extensao de cada faixa por mes e par de divisoes. $3 sao os meses (`null`, todos); os demais
- * parametros como no `SEGMENT_PIECES_SQL`. A extensao do logradouro (RN-10) e calculada por mes.
+ * parametros como no `SEGMENT_PIECES_SQL`. A extensao do logradouro (RN-10) e calculada por mes, e so
+ * quando o filtro a usa: ordenar o historico inteiro por rua custa segundos.
  */
-const DIVISION_EXTENTS_SQL = `
+function divisionExtentsSql(filtersStreetLength: boolean): string {
+  return `
   WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
   ${descendantsCte('reg', 'regional', '$5')},
+  ${PIECES_CTE},
+  ${DIVISION_NAMES_CTE},
   measured AS (
-    SELECT f.data_filtro, f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg
+    SELECT f.data_filtro, f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg,
+           ${
+             filtersStreetLength
+               ? 'SUM(s.length) OVER (PARTITION BY f.data_filtro, f.osm_name)'
+               : 'NULL::float8'
+           } AS street_length
     FROM qualidade_pav.fato_rugosidade f
-    JOIN public.segmentos_10m s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
-    WHERE f.ibge_code = $1 AND s.ibge_code = $2
+    JOIN pieces s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1
       AND ($3::date[] IS NULL OR f.data_filtro = ANY($3::date[]))
       AND f.cor BETWEEN 1 AND 5
   ),
-  streets AS (
-    SELECT data_filtro, osm_name, SUM(length) AS street_length
-    FROM measured GROUP BY data_filtro, osm_name
+  totals AS MATERIALIZED (
+    SELECT m.data_filtro, m.id_div_adm, m.id_div_reg, m.cor, SUM(m.length) AS meters
+    FROM measured m
+    WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
+      AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
+      AND ($6::text IS NULL OR m.osm_name = $6::text)
+      AND ($7::float8 IS NULL OR m.street_length >= $7::float8)
+      AND ($8::float8 IS NULL OR m.street_length <= $8::float8)
+    GROUP BY m.data_filtro, m.id_div_adm, m.id_div_reg, m.cor
   )
   SELECT to_char(m.data_filtro, 'YYYY-MM') AS month, m.cor,
-         da.div_adm_nome AS administrative_name, dr.div_reg_nome AS regional_name,
-         SUM(m.length) AS meters
-  FROM measured m
-  JOIN streets st ON st.data_filtro = m.data_filtro AND st.osm_name IS NOT DISTINCT FROM m.osm_name
-  LEFT JOIN public.dim_div_adm da ON da.div_adm_id = m.id_div_adm
-  LEFT JOIN public.dim_div_reg dr ON dr.div_reg_id = m.id_div_reg
-  WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
-    AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
-    AND ($6::text IS NULL OR m.osm_name = $6::text)
-    AND ($7::float8 IS NULL OR st.street_length >= $7::float8)
-    AND ($8::float8 IS NULL OR st.street_length <= $8::float8)
-  GROUP BY m.data_filtro, m.id_div_adm, m.id_div_reg, m.cor, da.div_adm_nome, dr.div_reg_nome
+         da.name AS administrative_name, dr.name AS regional_name, m.meters
+  FROM totals m
+  LEFT JOIN adm_names da ON da.id = m.id_div_adm
+  LEFT JOIN reg_names dr ON dr.id = m.id_div_reg
   ORDER BY m.data_filtro, m.id_div_adm NULLS LAST, m.id_div_reg NULLS LAST, m.cor
   LIMIT $9`;
+}
 
 interface DivisionExtentRow {
   month: string;
@@ -319,9 +344,11 @@ export class PavementQualityRepositoryPostgres implements PavementQualityReposit
     filter: QualityFilter,
     limit: number,
   ): Promise<readonly DivisionExtent[]> {
+    const filtersStreetLength =
+      filter.streetLengthMin !== undefined || filter.streetLengthMax !== undefined;
     const { rows } = await this.database
       .executor()
-      .query<DivisionExtentRow>(DIVISION_EXTENTS_SQL, [
+      .query<DivisionExtentRow>(divisionExtentsSql(filtersStreetLength), [
         this.ibgeCode,
         this.ibgeCode,
         months === 'all' ? null : months.map((month) => month.firstDay()),
