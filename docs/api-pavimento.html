@@ -721,8 +721,191 @@ comparar. <strong>Falta</strong>: a API não entrega o dado.</p>
 </tr>
 </tbody>
 </table></div>
-<p><strong>"Derivável" agora é só somar.</strong> O InteliLens soma e filtra linhas, mas não compara meses. Tudo o que
-comparava meses e dependia só da faixa passou a vir calculado da API (ADR 0004).</p>
+<h3>Quais dados cada widget usa</h3>
+<p>Os widgets são os da branch <code>feat/painel-pavimento-v2</code> do InteliLens, ainda fora da <code>dev</code> e da <code>main</code> dele. A tabela diz como
+configurar cada um. O painel salvo fica no banco do InteliLens e não foi consultado.</p>
+<p><strong>Visão geral</strong></p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Widget do InteliLens</th>
+<th>Rota</th>
+<th>Colunas e configuração</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metros avaliados</td>
+<td>Cartão com variação</td>
+<td><code>/extents</code></td>
+<td>soma de <code>extension_meters</code>; período: <code>month</code></td>
+</tr>
+<tr>
+<td>Ótimo + Bom, Ruim + Péssimo</td>
+<td>Cartão com variação</td>
+<td><code>/extents</code></td>
+<td>percentual do grupo em <code>quality_group</code>, pesado por <code>extension_meters</code>; período: <code>month</code></td>
+</tr>
+<tr>
+<td>Distribuição por faixa</td>
+<td>Barra 100%</td>
+<td><code>/extents</code></td>
+<td>parte <code>label</code>, valor <code>extension_meters</code>, cor <code>color</code>, ordem <code>rank</code></td>
+</tr>
+<tr>
+<td>Evolução da qualidade</td>
+<td>Evolução composta</td>
+<td><code>/extents</code></td>
+<td>as mesmas da barra 100%, com período <code>month</code>; a linha soma <code>Ruim</code> e <code>Péssimo</code></td>
+</tr>
+<tr>
+<td>Histórico da região</td>
+<td>Evolução composta</td>
+<td><code>/extents</code></td>
+<td>igual à anterior, com o filtro de divisão aplicado</td>
+</tr>
+<tr>
+<td>Variação por divisão</td>
+<td>Variação vs. período anterior</td>
+<td><code>/extents</code></td>
+<td>categoria <code>regional_division</code> ou <code>administrative_division</code>; parte <code>label</code>; período <code>month</code>; indicador <code>Ruim</code> e <code>Péssimo</code></td>
+</tr>
+<tr>
+<td>Tempo percorrido, detecções</td>
+<td>nenhum</td>
+<td>nenhuma</td>
+<td>a API não tem o dado</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Exploração geográfica</strong></p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Widget do InteliLens</th>
+<th>Rota</th>
+<th>Colunas e configuração</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resumo do recorte</td>
+<td>Cartão</td>
+<td><code>/extents</code></td>
+<td>iguais aos cartões da Visão geral</td>
+</tr>
+<tr>
+<td>Extensão por faixa</td>
+<td>Barras</td>
+<td><code>/extents</code></td>
+<td>categoria <code>label</code>, valor <code>extension_meters</code>, cor <code>color</code></td>
+</tr>
+<tr>
+<td>Detalhe por logradouro</td>
+<td>Tabela</td>
+<td><code>/streets</code></td>
+<td><code>street</code>, <code>extension_meters</code>, as cinco <code>extension_*_meters</code> de faixa e <code>extension_critical_meters</code></td>
+</tr>
+<tr>
+<td>Segmento selecionado</td>
+<td>Tabela</td>
+<td><code>/segments</code></td>
+<td><code>street</code>, <code>label</code>, <code>extension_meters</code>, <code>measured_on</code> e as duas divisões</td>
+</tr>
+<tr>
+<td>Mapa</td>
+<td>Mapa</td>
+<td>nenhuma</td>
+<td>o widget existe, mas a API não entrega a geometria</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Alertas</strong></p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Widget do InteliLens</th>
+<th>Rota</th>
+<th>Colunas e configuração</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alertas</td>
+<td>Tabela</td>
+<td><code>/alerts</code></td>
+<td><code>alert_label</code>, <code>street</code>, <code>division</code>, <code>value</code>, <code>unit</code>, <code>detail</code></td>
+</tr>
+<tr>
+<td>Ruas mais críticas</td>
+<td>Tabela</td>
+<td><code>/streets?top=20</code></td>
+<td><code>critical_rank</code>, <code>street</code>, <code>critical_share_pct</code>, <code>extension_poor_meters</code>, <code>extension_very_poor_meters</code></td>
+</tr>
+<tr>
+<td>Segmentos que mudaram de faixa</td>
+<td>Tabela</td>
+<td><code>/band-changes</code></td>
+<td><code>direction</code>, <code>street</code>, <code>from_label</code>, <code>to_label</code>, <code>extension_meters</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Filtros</strong></p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table>
+<thead>
+<tr>
+<th>Filtro</th>
+<th>Nos widgets de <code>/extents</code></th>
+<th>Nos widgets das outras rotas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Período</td>
+<td>coluna <code>month</code>, começando no mês mais recente</td>
+<td>parâmetro <code>month</code></td>
+</tr>
+<tr>
+<td>Divisões</td>
+<td>colunas <code>regional_division</code> e <code>administrative_division</code></td>
+<td>parâmetros de mesmo nome</td>
+</tr>
+<tr>
+<td>Logradouro</td>
+<td>parâmetro <code>street</code></td>
+<td>parâmetro <code>street</code>; em <code>/streets</code>, também <code>search</code></td>
+</tr>
+<tr>
+<td>Extensão da via</td>
+<td>parâmetros <code>street_length_min</code> e <code>street_length_max</code></td>
+<td>os mesmos parâmetros</td>
+</tr>
+</tbody>
+</table></div>
+<p>Quatro cuidados ao configurar:</p>
+<ul class="requirements">
+<li><strong>Período em <code>/extents</code>:</strong> não ligue o parâmetro <code>month</code>. Com ele, a API devolve um mês só, e o painel fica sem o
+  mês anterior e sem a evolução. Filtre pela coluna, com o recorte "até o valor escolhido" nos widgets que
+  comparam meses.</li>
+<li><strong>Duas divisões marcadas:</strong> o InteliLens só envia um parâmetro quando há um único valor escolhido. Com dois, não envia
+  nada, e <code>/streets</code>, <code>/alerts</code> e <code>/band-changes</code> voltam com a cidade inteira. Use seleção única nesses widgets.</li>
+<li><strong>Cor da variação:</strong> no cartão, subir é bom por padrão. Em Ruim + Péssimo, marque que é bom quando cai; sem isso, a
+  piora aparece em verde.</li>
+<li><strong>Botão de atualizar:</strong> o conector só aceita <code>GET</code> como fonte de dados. O <code>POST /refresh</code> precisa de uma ação nova
+  no InteliLens.</li>
+</ul>
+<p><code>/indicators</code>, <code>/bands</code> e <code>/division-changes</code> não aparecem nas tabelas porque esses widgets fazem a mesma conta a partir de
+<code>/extents</code>. As três rotas servem para conferência e para quem consome a API sem o InteliLens.</p>
+<p><strong>Conferência:</strong> as funções de cálculo do InteliLens rodaram sobre respostas da API com a base sintética. Cartões,
+barra 100% e variação por regional deram os mesmos números de <code>/indicators</code>, <code>/bands</code> e <code>/division-changes</code>. As telas
+não foram montadas.</p>
+<h3>Observações</h3>
+<p><strong>"Derivável" agora é só somar.</strong> O InteliLens soma e filtra linhas. O que compara meses e depende só da
+faixa já vem calculado da API (ADR 0004). A branch <code>feat/painel-pavimento-v2</code> também passou a comparar o mês com o
+anterior em alguns widgets; ranking, mudança de faixa e alertas continuam só na API.</p>
 <p><strong>Detecções não aparecem na API.</strong> A fonte prevista é o schema <code>vision</code> da base de cidades, mas nenhuma rota o
 consulta hoje, e não há campo nem alerta reservado para ele. Antes de ele entrar, é preciso definir como
 recortar o município (os dados são separados por contrato, não por código IBGE) e o acesso às imagens.</p>
@@ -929,7 +1112,8 @@ e os marcadores são os mesmos que <code>backend add module</code>, <code>http-r
     é carregado, não aparece em <code>/months</code> e sai em <code>empty_months</code> a cada atualização.</li>
 <li><strong>Medir a atualização e as rotas de linhas na base real.</strong> Os tempos deste documento são de uma base sintética.</li>
 <li><strong>Criar o banco próprio e ligar o botão de atualizar.</strong> As variáveis e a primeira carga estão no
-    <code>docs/runbook.md</code>. No InteliLens, falta a ação que chama <code>POST /v1/pavement/refresh</code>.</li>
+    <code>docs/runbook.md</code>. No InteliLens, falta a ação que chama <code>POST /v1/pavement/refresh</code>:
+    o conector de dados só aceita <code>GET</code>.</li>
 <li><strong>Definir a origem do que falta no painel</strong>: tempo percorrido, recapeamentos e classificação viária não têm
     fonte conhecida. Detecções têm uma fonte prevista (<code>vision</code>), fora da API por enquanto.</li>
 <li><strong>Mapa:</strong> a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.</li>

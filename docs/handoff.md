@@ -40,8 +40,10 @@ não está no ar.** Falta criar o banco próprio, publicar e ligar o botão de a
    migrations.
 6. **Fazer a primeira carga** pelo comando do [runbook](runbook.md). Até lá, `/months` e `/divisions` vêm vazias, e as outras respondem 404.
 7. **Medir** o tempo da carga e das rotas na base real. Na sintética, 23 meses levaram 23 s.
-8. **Ligar o botão no InteliLens.** Ele chama a rota sem corpo e depois recarrega o painel. Não foi verificado se o
-   conector do InteliLens aceita `POST`.
+8. **Ligar o botão no InteliLens.** Ele chama a rota sem corpo e depois recarrega o painel. O conector de
+   dados do InteliLens só aceita `GET`, então o botão precisa de uma ação nova lá.
+9. **Montar os widgets.** O que cada um usa está na seção 4 da [documentação da API](api-pavimento.md). Eles dependem
+   da branch `feat/painel-pavimento-v2` do InteliLens, ainda fora da `dev`.
 
 ## Pontos em aberto
 

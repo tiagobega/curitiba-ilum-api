@@ -333,8 +333,74 @@ comparar. **Falta**: a API não entrega o dado.
 | Planejamento | Aba inteira | Fora | o protótipo só remete ao layout de Porto Alegre |
 | Geral | Perfis Completo e Padrão | Falta | há uma credencial única, sem perfis |
 
-**"Derivável" agora é só somar.** O InteliLens soma e filtra linhas, mas não compara meses. Tudo o que
-comparava meses e dependia só da faixa passou a vir calculado da API (ADR 0004).
+### Quais dados cada widget usa
+
+Os widgets são os da branch `feat/painel-pavimento-v2` do InteliLens, ainda fora da `dev` e da `main` dele. A tabela diz como
+configurar cada um. O painel salvo fica no banco do InteliLens e não foi consultado.
+
+**Visão geral**
+
+| Elemento | Widget do InteliLens | Rota | Colunas e configuração |
+| --- | --- | --- | --- |
+| Metros avaliados | Cartão com variação | `/extents` | soma de `extension_meters`; período: `month` |
+| Ótimo + Bom, Ruim + Péssimo | Cartão com variação | `/extents` | percentual do grupo em `quality_group`, pesado por `extension_meters`; período: `month` |
+| Distribuição por faixa | Barra 100% | `/extents` | parte `label`, valor `extension_meters`, cor `color`, ordem `rank` |
+| Evolução da qualidade | Evolução composta | `/extents` | as mesmas da barra 100%, com período `month`; a linha soma `Ruim` e `Péssimo` |
+| Histórico da região | Evolução composta | `/extents` | igual à anterior, com o filtro de divisão aplicado |
+| Variação por divisão | Variação vs. período anterior | `/extents` | categoria `regional_division` ou `administrative_division`; parte `label`; período `month`; indicador `Ruim` e `Péssimo` |
+| Tempo percorrido, detecções | nenhum | nenhuma | a API não tem o dado |
+
+**Exploração geográfica**
+
+| Elemento | Widget do InteliLens | Rota | Colunas e configuração |
+| --- | --- | --- | --- |
+| Resumo do recorte | Cartão | `/extents` | iguais aos cartões da Visão geral |
+| Extensão por faixa | Barras | `/extents` | categoria `label`, valor `extension_meters`, cor `color` |
+| Detalhe por logradouro | Tabela | `/streets` | `street`, `extension_meters`, as cinco `extension_*_meters` de faixa e `extension_critical_meters` |
+| Segmento selecionado | Tabela | `/segments` | `street`, `label`, `extension_meters`, `measured_on` e as duas divisões |
+| Mapa | Mapa | nenhuma | o widget existe, mas a API não entrega a geometria |
+
+**Alertas**
+
+| Elemento | Widget do InteliLens | Rota | Colunas e configuração |
+| --- | --- | --- | --- |
+| Alertas | Tabela | `/alerts` | `alert_label`, `street`, `division`, `value`, `unit`, `detail` |
+| Ruas mais críticas | Tabela | `/streets?top=20` | `critical_rank`, `street`, `critical_share_pct`, `extension_poor_meters`, `extension_very_poor_meters` |
+| Segmentos que mudaram de faixa | Tabela | `/band-changes` | `direction`, `street`, `from_label`, `to_label`, `extension_meters` |
+
+**Filtros**
+
+| Filtro | Nos widgets de `/extents` | Nos widgets das outras rotas |
+| --- | --- | --- |
+| Período | coluna `month`, começando no mês mais recente | parâmetro `month` |
+| Divisões | colunas `regional_division` e `administrative_division` | parâmetros de mesmo nome |
+| Logradouro | parâmetro `street` | parâmetro `street`; em `/streets`, também `search` |
+| Extensão da via | parâmetros `street_length_min` e `street_length_max` | os mesmos parâmetros |
+
+Quatro cuidados ao configurar:
+
+- **Período em `/extents`:** não ligue o parâmetro `month`. Com ele, a API devolve um mês só, e o painel fica sem o
+  mês anterior e sem a evolução. Filtre pela coluna, com o recorte "até o valor escolhido" nos widgets que
+  comparam meses.
+- **Duas divisões marcadas:** o InteliLens só envia um parâmetro quando há um único valor escolhido. Com dois, não envia
+  nada, e `/streets`, `/alerts` e `/band-changes` voltam com a cidade inteira. Use seleção única nesses widgets.
+- **Cor da variação:** no cartão, subir é bom por padrão. Em Ruim + Péssimo, marque que é bom quando cai; sem isso, a
+  piora aparece em verde.
+- **Botão de atualizar:** o conector só aceita `GET` como fonte de dados. O `POST /refresh` precisa de uma ação nova
+  no InteliLens.
+
+`/indicators`, `/bands` e `/division-changes` não aparecem nas tabelas porque esses widgets fazem a mesma conta a partir de
+`/extents`. As três rotas servem para conferência e para quem consome a API sem o InteliLens.
+
+**Conferência:** as funções de cálculo do InteliLens rodaram sobre respostas da API com a base sintética. Cartões,
+barra 100% e variação por regional deram os mesmos números de `/indicators`, `/bands` e `/division-changes`. As telas
+não foram montadas.
+
+### Observações
+
+**"Derivável" agora é só somar.** O InteliLens soma e filtra linhas. O que compara meses e depende só da
+faixa já vem calculado da API (ADR 0004). A branch `feat/painel-pavimento-v2` também passou a comparar o mês com o
+anterior em alguns widgets; ranking, mudança de faixa e alertas continuam só na API.
 
 **Detecções não aparecem na API.** A fonte prevista é o schema `vision` da base de cidades, mas nenhuma rota o
 consulta hoje, e não há campo nem alerta reservado para ele. Antes de ele entrar, é preciso definir como
@@ -437,7 +503,8 @@ Em ordem de importância.
    é carregado, não aparece em `/months` e sai em `empty_months` a cada atualização.
 4. **Medir a atualização e as rotas de linhas na base real.** Os tempos deste documento são de uma base sintética.
 5. **Criar o banco próprio e ligar o botão de atualizar.** As variáveis e a primeira carga estão no
-   `docs/runbook.md`. No InteliLens, falta a ação que chama `POST /v1/pavement/refresh`.
+   `docs/runbook.md`. No InteliLens, falta a ação que chama `POST /v1/pavement/refresh`:
+   o conector de dados só aceita `GET`.
 6. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
    fonte conhecida. Detecções têm uma fonte prevista (`vision`), fora da API por enquanto.
 7. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.
