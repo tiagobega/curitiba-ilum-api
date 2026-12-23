@@ -265,7 +265,7 @@ describe('pavement.list-segment-pieces', () => {
 describe('pavement.list-division-extents', () => {
   it('answers one row per month, division pair and band', async () => {
     const route = listDivisionExtentsController({
-      listDivisionExtents: new ListDivisionExtentsUseCase(repository, 100),
+      listDivisionExtents: new ListDivisionExtentsUseCase(repository, clock, 100),
     });
     const query = listDivisionExtentsQuery.parse({ regional_division: 'Boa Vista' });
     expect((await route.handle(request(query))).body).toEqual({

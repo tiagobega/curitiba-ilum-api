@@ -34,6 +34,7 @@ function createUseCases(deps: PavementDependencies) {
     ),
     listDivisionExtents: new ListDivisionExtentsUseCase(
       deps.pavementQualityRepository,
+      deps.clock,
       deps.maxSegmentPieces,
     ),
     // intelicity:usecases

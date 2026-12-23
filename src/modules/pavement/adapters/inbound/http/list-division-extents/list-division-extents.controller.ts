@@ -22,7 +22,8 @@ export function listDivisionExtentsController(
       'Uma linha por mês, par de divisões (administrativa e regional) e faixa de qualidade, com a ' +
       'extensão em metros, o agrupamento (RN-03) e a cor. É a base da Visão geral: o painel soma e ' +
       'filtra no navegador os cartões, a distribuição por faixa, a evolução mês a mês (RF-VG-07) e ' +
-      'o recorte por região. Sem month, devolve todos os meses; sem paginação, até ' +
+      'o recorte por região. Sem month, devolve todos os meses até o mês padrão (RN-04); sem ' +
+      'paginação, até ' +
       'PAVEMENT_SEGMENTS_MAX_ROWS linhas (ADR 0003).',
     errors: {
       404: 'O mês pedido não tem dados.',

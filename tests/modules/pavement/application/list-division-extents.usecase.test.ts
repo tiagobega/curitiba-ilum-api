@@ -8,8 +8,12 @@ import {
 import { ReferenceMonth } from '../../../../src/modules/pavement/domain/value-objects/reference-month.vo.js';
 import { fixtureMemoryData } from '../pavement-fixture.js';
 
-const useCase = (maxRows = 100) =>
-  new ListDivisionExtentsUseCase(new PavementQualityRepositoryMemory(fixtureMemoryData()), maxRows);
+const useCase = (maxRows = 100, now = '2026-12-21T12:00:00-03:00', data = fixtureMemoryData()) =>
+  new ListDivisionExtentsUseCase(
+    new PavementQualityRepositoryMemory(data),
+    { now: () => new Date(now) },
+    maxRows,
+  );
 
 describe('ListDivisionExtentsUseCase', () => {
   it('lists every month by default: the whole history', async () => {
@@ -19,6 +23,20 @@ describe('ListDivisionExtentsUseCase', () => {
       '2026-10',
       '2026-11',
     ]);
+  });
+
+  it('leaves the month still being measured out of the history, unless it is asked for', async () => {
+    const early = useCase(100, '2026-11-20T12:00:00-03:00');
+    const rows = await early.execute({ filter: {} });
+    expect([...new Set(rows.map(({ month }) => month.toString()))]).toEqual(['2026-08', '2026-10']);
+    await expect(
+      early.execute({ month: ReferenceMonth.parse('2026-11'), filter: {} }),
+    ).resolves.not.toHaveLength(0);
+  });
+
+  it('returns nothing when there is no data', async () => {
+    const empty = { ...fixtureMemoryData(), segments: [] };
+    await expect(useCase(100, undefined, empty).execute({ filter: {} })).resolves.toEqual([]);
   });
 
   it('narrows to one month and to divisions by name', async () => {
