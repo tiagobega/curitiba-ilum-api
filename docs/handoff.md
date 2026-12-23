@@ -1,7 +1,8 @@
 # Handoff: API de pavimento
 
 Situação em 23/12/2026. O código está pronto e testado com dados sintéticos. **Nunca rodou contra a base real, e
-não está no ar.** Falta criar o banco próprio, publicar e ligar o botão de atualizar no InteliLens.
+não está no ar.** Falta criar o banco próprio, publicar e, no InteliLens,
+montar os widgets e criar o botão de atualizar.
 
 | Item | Valor |
 | --- | --- |
@@ -24,7 +25,7 @@ não está no ar.** Falta criar o banco próprio, publicar e ligar o botão de a
 | `cor` segue o dicionário: 1 = Péssimo, 5 = Ótimo | `.specs/pavement.md` |
 | Tudo o que a API precisa fica na base própria; a origem é só consulta | ADR 0005 |
 | A atualização acontece quando o usuário pede, sem agendamento | ADR 0006 |
-| Ranking, variação, mudanças de faixa e alertas são calculados na API, porque o InteliLens não compara meses | ADR 0004 |
+| Ranking, variação, mudanças de faixa e alertas são calculados na API | ADR 0004 |
 | O schema `vision` é só citado na documentação; a API não o lê | `.specs/pavement.md` |
 
 ## Para colocar no ar
@@ -40,10 +41,35 @@ não está no ar.** Falta criar o banco próprio, publicar e ligar o botão de a
    migrations.
 6. **Fazer a primeira carga** pelo comando do [runbook](runbook.md). Até lá, `/months` e `/divisions` vêm vazias, e as outras respondem 404.
 7. **Medir** o tempo da carga e das rotas na base real. Na sintética, 23 meses levaram 23 s.
-8. **Ligar o botão no InteliLens.** Ele chama a rota sem corpo e depois recarrega o painel. O conector de
-   dados do InteliLens só aceita `GET`, então o botão precisa de uma ação nova lá.
-9. **Montar os widgets.** O que cada um usa está na seção 4 da [documentação da API](api-pavimento.md). Eles dependem
-   da branch `feat/painel-pavimento-v2` do InteliLens, ainda fora da `dev`.
+8. **Integrar a branch `feat/painel-pavimento-v2` do InteliLens.** Ela traz os widgets do painel e ainda está fora da
+   `dev` e da `main` dele.
+9. **Montar os widgets**, como descrito abaixo.
+10. **Criar o botão de atualizar no InteliLens.** O conector só aceita `GET` como fonte de dados, então o `POST` precisa
+    de uma ação nova. Ela chama a rota sem corpo e depois recarrega o painel.
+
+## Widgets no InteliLens
+
+| Rota | Widgets que alimenta |
+| --- | --- |
+| `/extents` | cartões, distribuição por faixa, evolução, histórico da região e variação por divisão |
+| `/streets` | tabela por logradouro e ruas mais críticas |
+| `/segments` | detalhe do segmento |
+| `/band-changes` | segmentos que mudaram de faixa |
+| `/alerts` | alertas |
+
+As colunas de cada um estão em "Quais dados cada widget usa", na seção 4 de [api-pavimento.md](api-pavimento.md).
+
+Três configurações que dão resultado errado sem avisar:
+
+- **Período em `/extents`:** filtre pela coluna `month`, não pelo parâmetro da rota. Com o parâmetro vem um mês só, e a
+  comparação e a evolução somem. Nos widgets que comparam meses, use o recorte "até o valor escolhido".
+- **Divisões:** com duas marcadas, o InteliLens não envia o parâmetro, e `/streets`, `/alerts` e `/band-changes` mostram a
+  cidade inteira. Use seleção única nesses widgets.
+- **Cartão Ruim + Péssimo:** marque que é bom quando cai. No padrão, a piora aparece em verde.
+
+**O que foi conferido:** os cálculos do InteliLens, rodados sobre respostas da API com dados sintéticos, bateram com
+`/indicators`, `/bands` e `/division-changes` nos cartões, na barra de distribuição e na variação por regional. As telas
+não foram montadas, e o painel já salvo no InteliLens não foi consultado.
 
 ## Pontos em aberto
 
