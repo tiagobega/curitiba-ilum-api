@@ -31,7 +31,7 @@ São duas bases (ADRs 0005 e 0006):
 | `DATABASE_URL` | própria, com escrita | tudo o que a API precisa. Crie as tabelas com `pnpm db:migrate` |
 | `SOURCE_DATABASE_URL` | origem, somente leitura | consultada só quando alguém pede `POST /v1/pavement/refresh` |
 
-Sem a primeira carga, as rotas respondem 404. Para rodar com dados sintéticos, siga `dev/README.md`; para
+Sem a primeira carga, `/months` e `/divisions` vêm vazias e as outras rotas respondem 404. Para rodar com dados sintéticos, siga `dev/README.md`; para
 instalar e operar, `docs/runbook.md`. As rotas, com exemplos e erros, estão em `docs/api-pavimento.md`.
 
 ## Comece por aqui

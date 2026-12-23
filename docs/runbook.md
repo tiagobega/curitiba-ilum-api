@@ -125,7 +125,7 @@ decisões estão nas ADRs [0005](adr/0005-base-propria-com-resumo-mensal.md) e
 
 | Sintoma | O que verificar |
 | --- | --- |
-| Todas as rotas respondem 404 `NO_PAVEMENT_DATA` | a primeira carga nunca terminou com sucesso |
+| `/months` e `/divisions` vêm vazias, e as outras rotas respondem 404 `NO_PAVEMENT_DATA` | a primeira carga nunca terminou com sucesso |
 | O mês novo não aparece | se alguém pediu a atualização. A resposta dela e, no comando, o log `pavement.summary_refreshed` lista os meses carregados |
 | `empty_months` na resposta, ou aviso `pavement.source_month_empty` | a origem anuncia o mês, mas ele não tem trechos, ou `data_filtro` não é dia 1º |
 | 409 `MONTH_LOAD_MISMATCH` | a origem mudou durante a leitura; rode de novo. Se repetir, investigue antes de forçar |

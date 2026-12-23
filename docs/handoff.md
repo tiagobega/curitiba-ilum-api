@@ -38,7 +38,7 @@ não está no ar.** Falta criar o banco próprio, publicar e ligar o botão de a
    leitura, ficar em `DATABASE_URL`, a API não sobe.
 5. **Criar as tabelas** com `pnpm db:migrate`, na base própria e a partir do repositório: a imagem Docker não leva as
    migrations.
-6. **Fazer a primeira carga** pelo comando do [runbook](runbook.md). Até lá, as rotas de dados respondem 404.
+6. **Fazer a primeira carga** pelo comando do [runbook](runbook.md). Até lá, `/months` e `/divisions` vêm vazias, e as outras respondem 404.
 7. **Medir** o tempo da carga e das rotas na base real. Na sintética, 23 meses levaram 23 s.
 8. **Ligar o botão no InteliLens.** Ele chama a rota sem corpo e depois recarrega o painel. Não foi verificado se o
    conector do InteliLens aceita `POST`.
