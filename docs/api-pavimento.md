@@ -26,8 +26,8 @@ números são inventados. A base real não foi acessada para escrever este docum
   recapeamentos, classificação viária e mapa não são entregues.
 - O projeto foi gerado pela factory e segue a estrutura dela. O desvio principal é não paginar
   as rotas de linhas, registrado em ADR.
-- Antes de produção, há dois pontos a resolver: conferir na base real a escala de `cor` e criar a `main`, sem a qual
-  os workflows não disparam. Estão em [Pendências](#pendências).
+- Antes de produção, é preciso criar a `main`, sem a qual os workflows não disparam. Está em
+  [Pendências](#pendências).
 
 ---
 
@@ -428,28 +428,16 @@ e os marcadores são os mesmos que `backend add module`, `http-route`, `port` e 
 
 Em ordem de importância.
 
-1. **Conferir a escala de `cor` na base real.** A API segue o dicionário (1 = pior, 5 = melhor). A versão anterior
-   usava o contrário, e a spec dizia que isso tinha sido conferido em `cor_texto`. Se os dados contrariarem o
-   dicionário, todo o painel sai invertido. O esperado é `cor` 1 com o texto Péssimo:
-
-   ```sql
-   SELECT cor, cor_texto, COUNT(*)
-   FROM qualidade_pav.fato_rugosidade
-   WHERE ibge_code = '4106902'
-   GROUP BY cor, cor_texto
-   ORDER BY cor;
-   ```
-
-2. **Levar para a factory a correção da conexão ociosa.** O processo caía quando o banco cortava uma conexão parada.
+1. **Levar para a factory a correção da conexão ociosa.** O processo caía quando o banco cortava uma conexão parada.
    Foi corrigido aqui, em `src/infrastructure/persistence/postgres/connection.ts`. Os outros backends têm o
    mesmo problema, e um update do template pode desfazer a correção.
-3. **O repositório não tem `main`.** A branch padrão é `feat/pavement-fase-1`, mas `deploy-container.yml` e o
+2. **O repositório não tem `main`.** A branch padrão é `feat/pavement-fase-1`, mas `deploy-container.yml` e o
    `push` do `quality.yml` só disparam na `main`. Hoje o deploy não roda sozinho, e a qualidade só roda em PR.
-4. **Confirmar que `data_filtro` é sempre dia 1º.** A atualização só carrega as linhas do dia 1º. Um mês com outra data não
+3. **Confirmar que `data_filtro` é sempre dia 1º.** A atualização só carrega as linhas do dia 1º. Um mês com outra data não
    é carregado, não aparece em `/months` e sai em `empty_months` a cada atualização.
-5. **Medir a atualização e as rotas de linhas na base real.** Os tempos deste documento são de uma base sintética.
-6. **Criar o banco próprio e ligar o botão de atualizar.** As variáveis e a primeira carga estão no
+4. **Medir a atualização e as rotas de linhas na base real.** Os tempos deste documento são de uma base sintética.
+5. **Criar o banco próprio e ligar o botão de atualizar.** As variáveis e a primeira carga estão no
    `docs/runbook.md`. No InteliLens, falta a ação que chama `POST /v1/pavement/refresh`.
-7. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
+6. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
    fonte conhecida. Detecções têm uma fonte prevista (`vision`), fora da API por enquanto.
-8. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.
+7. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.
