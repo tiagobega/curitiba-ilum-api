@@ -28,4 +28,24 @@ export type {
   SummarizeQualityOutput,
   SummarizeQualityUseCase,
 } from './application/summarize-quality.usecase.js';
+export type {
+  ListStreetsInput,
+  ListStreetsOutput,
+  ListStreetsUseCase,
+} from './application/list-streets.usecase.js';
+export type {
+  ListDivisionChangesInput,
+  ListDivisionChangesOutput,
+  ListDivisionChangesUseCase,
+} from './application/list-division-changes.usecase.js';
+export type {
+  ListBandChangesInput,
+  ListBandChangesOutput,
+  ListBandChangesUseCase,
+} from './application/list-band-changes.usecase.js';
+export type {
+  ListAlertsInput,
+  ListAlertsOutput,
+  ListAlertsUseCase,
+} from './application/list-alerts.usecase.js';
 // intelicity:public-api

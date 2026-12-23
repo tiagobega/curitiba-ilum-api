@@ -4,6 +4,10 @@ import { ListDivisionsUseCase } from './application/list-divisions.usecase.js';
 import { ListReferenceMonthsUseCase } from './application/list-reference-months.usecase.js';
 import { ListSegmentPiecesUseCase } from './application/list-segment-pieces.usecase.js';
 import { SummarizeQualityUseCase } from './application/summarize-quality.usecase.js';
+import { ListStreetsUseCase } from './application/list-streets.usecase.js';
+import { ListDivisionChangesUseCase } from './application/list-division-changes.usecase.js';
+import { ListBandChangesUseCase } from './application/list-band-changes.usecase.js';
+import { ListAlertsUseCase } from './application/list-alerts.usecase.js';
 // intelicity:usecase-imports
 import { pavementHttp } from './adapters/inbound/http/pavement.http.js';
 // intelicity:channel-imports
@@ -17,7 +21,7 @@ import type { PavementQualityRepository } from './domain/ports/pavement-quality.
 export interface PavementDependencies {
   readonly pavementQualityRepository: PavementQualityRepository;
   readonly clock: Clock;
-  /** Teto de linhas de uma resposta sem paginacao: segmentos e extensoes (ADRs 0002 e 0003). */
+  /** Teto de linhas de uma resposta sem paginacao: segmentos, extensoes e ruas (ADRs 0002 a 0004). */
   readonly maxSegmentPieces: number;
   // intelicity:dependencies
 }
@@ -33,6 +37,22 @@ function createUseCases(deps: PavementDependencies) {
       deps.maxSegmentPieces,
     ),
     listDivisionExtents: new ListDivisionExtentsUseCase(
+      deps.pavementQualityRepository,
+      deps.clock,
+      deps.maxSegmentPieces,
+    ),
+    listStreets: new ListStreetsUseCase(
+      deps.pavementQualityRepository,
+      deps.clock,
+      deps.maxSegmentPieces,
+    ),
+    listDivisionChanges: new ListDivisionChangesUseCase(deps.pavementQualityRepository, deps.clock),
+    listBandChanges: new ListBandChangesUseCase(
+      deps.pavementQualityRepository,
+      deps.clock,
+      deps.maxSegmentPieces,
+    ),
+    listAlerts: new ListAlertsUseCase(
       deps.pavementQualityRepository,
       deps.clock,
       deps.maxSegmentPieces,

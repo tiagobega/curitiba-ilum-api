@@ -7,7 +7,7 @@ Este documento tem duas partes:
 
 | Referência | Valor |
 | --- | --- |
-| API | `curitiba-ilum-api`, branch `feat/pavement-fase-1`, commit `d58219a` |
+| API | `curitiba-ilum-api`, branch `claude/bold-lovelace-cir3sw`, criada a partir de `feat/pavement-fase-1` (`d58219a`) |
 | Factory | tag `v0.8.0` (a `main` da factory já passou da `v0.12.0`) |
 | Banco | *Dicionário de dados: Qualidade do pavimento (Power BI)*, 11/12/2026 |
 | Objetivo | protótipo `Painel_Pavimento_V2.html` (dados simulados) |
@@ -18,11 +18,12 @@ números são inventados. A base real não foi acessada para escrever este docum
 
 ## Resumo
 
-- A API **só lê** quatro tabelas e responde por seis rotas `GET`, todas em JSON e com Basic Auth.
-- Ela atende a parte de **extensão e faixa de qualidade** do painel. Tempo percorrido, detecções,
+- A API **só lê** quatro tabelas e responde por dez rotas `GET`, todas em JSON e com Basic Auth.
+- Ela atende a parte de **extensão e faixa de qualidade** do painel, inclusive o que compara meses:
+  ranking de ruas, variação por divisão, mudanças de faixa e dois dos seis alertas. Tempo percorrido, detecções,
   recapeamentos, classificação viária e mapa não são entregues.
 - O projeto foi gerado pela factory e segue a estrutura dela. O desvio principal é não paginar
-  `/segments` e `/extents`, registrado em ADR.
+  as rotas de linhas, registrado em ADR.
 - Antes de produção, há três pontos a resolver: a escala de `cor`, a queda do processo quando o banco
   corta a conexão e os workflows que só disparam na `main`. Estão em [Pendências](#pendências).
 
@@ -30,7 +31,7 @@ números são inventados. A base real não foi acessada para escrever este docum
 
 # Parte 1: do banco ao painel
 
-![Fluxo do dado: quatro tabelas do banco, consulta, regras e entrega na API, seis rotas e o painel no InteliLens](imagens/pavimento-fluxo.png)
+![Fluxo do dado: quatro tabelas do banco, consulta, regras e entrega na API, dez rotas e o painel no InteliLens](imagens/pavimento-fluxo.png)
 
 ## 1. O que ela lê do banco
 
@@ -72,6 +73,8 @@ nenhum valor da requisição é concatenado no SQL. Elas estão todas em
 | `measureBandExtents` | metros por faixa num mês | `/bands` e `/indicators`, uma vez para o mês e outra para o anterior |
 | `listSegmentPieces` | uma linha por segmento e par de divisões, num mês | `/segments` |
 | `listDivisionExtents` | metros por mês, par de divisões e faixa | `/extents` |
+| `measureStreetTransitions` | metros por logradouro, faixa do mês e faixa do mês anterior | `/streets`, `/band-changes` e `/alerts` |
+| `measureDivisionMonths` | metros por mês, divisão de um sistema e faixa | `/division-changes` e `/alerts` |
 
 ### A junção, comparada com o SQL do dicionário
 
@@ -89,6 +92,9 @@ com 60 m num bairro e 40 m em outro vira duas linhas, de 60 e 40. Assim, nada é
 **Desempenho.** `/segments` e `/extents` somam os trechos antes de juntar com o fato, para não refazer a
 soma a cada mês. A extensão do logradouro usa uma janela (`SUM ... OVER`): segundo o comentário no
 código, a versão por junção passava de 55 s na base real.
+
+As quatro rotas novas foram medidas numa base **sintética** de 60 mil segmentos por mês e 23 meses: entre 0,4
+e 0,7 s por chamada, contra 1,7 s de `/extents`. A base real ainda precisa de medição.
 
 ### Somente leitura
 
@@ -109,14 +115,18 @@ Todas começam com `/v1/pavement`.
 | `/indicators` | cartão | valor, variação contra o mês anterior e leitura da variação |
 | `/bands` | faixa (sempre 5) | metros, percentual e variação em p.p. |
 | `/extents` | mês, par de divisões e faixa | evolução mensal e recorte por região |
-| `/segments` | parte de segmento em cada par de divisões | tabela por logradouro e detalhe do segmento |
+| `/segments` | parte de segmento em cada par de divisões | detalhe do segmento |
+| `/streets` | logradouro | tabela por logradouro, busca e ruas mais críticas |
+| `/division-changes?system=administrative\|regional` | divisão do nível pedido | variação de Ruim + Péssimo contra o mês anterior |
+| `/band-changes` | logradouro e transição de faixa | o que piorou ou melhorou duas faixas ou mais |
+| `/alerts` | alerta | piora brusca e região em piora contínua |
 
 Fora do `/v1` há `/health/live`, `/health/ready` (consulta o banco) e `/docs`. O contrato completo, campo a
 campo, está em `docs/openapi.json`.
 
 ### Filtros
 
-Valem em `/indicators`, `/bands`, `/extents` e `/segments`.
+Valem em todas as rotas, menos `/months` e `/divisions`.
 
 | Parâmetro | Valor |
 | --- | --- |
@@ -124,6 +134,15 @@ Valem em `/indicators`, `/bands`, `/extents` e `/segments`.
 | `administrative_division`, `regional_division` | nome da divisão, sem diferenciar caixa e acento; inclui as divisões dentro dela |
 | `street` | nome **exato** do logradouro, com caixa e acento |
 | `street_length_min`, `street_length_max` | extensão total do logradouro, em metros |
+
+Só em algumas rotas:
+
+| Parâmetro | Rota | Valor |
+| --- | --- | --- |
+| `search` | `/streets` | **parte** do nome, sem diferenciar caixa e acento: `floriano` acha "Av. Mal. Floriano Peixoto" |
+| `top` | `/streets` | só as primeiras posições do ranking; o painel usa 20 |
+| `system` (obrigatório), `level` | `/division-changes` | sistema e nível da divisão. Sem `level`, o mais alto com mais de uma divisão |
+| `division_system`, `division_level` | `/alerts` | o mesmo, só para o alerta de região. Sem sistema, usa `regional` |
 
 **Mês padrão:** o mais recente já consolidado. Um mês consolida no dia 3 do mês seguinte, no fuso de São
 Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.
@@ -162,12 +181,59 @@ Paulo: em 2/12 o padrão é outubro, e em 3/12 passa a ser novembro.
   "color": "#3a7d4c", "quality_group": "Ótimo + Bom", "extension_meters": 3500 }
 ```
 
+`GET /v1/pavement/streets?top=1`:
+
+```json
+{ "month": "2026-11", "critical_rank": 1, "street": "Travessa Nestor de Castro", "street_meters": 200,
+  "critical_share_pct": 100, "extension_meters": 200, "extension_excellent_meters": 0,
+  "extension_good_meters": 0, "extension_fair_meters": 0, "extension_poor_meters": 200,
+  "extension_very_poor_meters": 0, "extension_critical_meters": 200 }
+```
+
+`GET /v1/pavement/division-changes?system=regional` (uma linha):
+
+```json
+{ "division": "PORTÃO", "level": 1, "level_name": "Regional", "parent_division": null,
+  "extension_meters": 13600, "extension_critical_meters": 5200, "critical_share_pct": 38.2,
+  "previous_critical_share_pct": 32.4, "change_pp": 5.9, "assessment": "worsened" }
+```
+
+`GET /v1/pavement/band-changes` (o topo e uma linha):
+
+```json
+{
+  "month": "2026-11", "previous_month": "2026-10", "comparable_meters": 52000,
+  "worsened_meters": 1400, "worsened_share_pct": 2.7, "improved_meters": 900, "improved_share_pct": 1.7,
+  "data": [
+    { "direction": "worsened", "street": "Avenida Visconde de Guarapuava",
+      "from_band": "excellent", "from_label": "Ótimo", "from_color": "#3a7d4c",
+      "to_band": "poor", "to_label": "Ruim", "to_color": "#e5917f", "extension_meters": 200 }
+  ]
+}
+```
+
+`GET /v1/pavement/alerts?division_system=administrative` (uma linha):
+
+```json
+{ "month": "2026-11", "alert_type": "division_continuous_worsening",
+  "alert_label": "Região em piora contínua", "street": null, "division": "PORTÃO", "value": 16.3,
+  "unit": "p.p.", "detail": "25,5% → 26,5% → 35,7% → 41,8%",
+  "threshold": "3 meses seguidos de alta, com pelo menos 1.000 m avaliados em cada mês" }
+```
+
 ### Regras de cálculo
 
 - O percentual é sempre sobre a extensão avaliada do recorte, não sobre a malha da cidade.
 - A variação de metros é em `%`; a de percentual, em `p.p.`. Sem mês anterior com dados, vem `null`.
 - Percentuais têm 1 casa e metros são inteiros. O arredondamento é **por linha**: somar as linhas de
-  `/segments` ou `/extents` pode diferir em alguns metros de `/indicators`.
+  `/segments`, `/extents` ou `/streets` pode diferir em alguns metros de `/indicators`. A variação também é
+  arredondada só no fim: 38,2 − 32,4 aparece como 5,9, não 5,8.
+- **Ruas mais críticas:** ordem pelo % em Ruim + Péssimo; em empate, a via mais extensa vem antes. A posição é
+  a do recorte inteiro, mesmo com `search`.
+- **Mudança de faixa:** só conta salto de dois níveis ou mais, e só em segmentos com faixa nos dois meses.
+- **Piora brusca:** um alerta por logradouro com qualquer extensão que caiu duas faixas ou mais.
+- **Região em piora contínua:** três altas mensais seguidas, medidas com 1 casa, com pelo menos 1 km avaliado
+  em cada um dos quatro meses.
 
 ### Erros
 
@@ -179,6 +245,7 @@ O corpo é sempre `{ "code", "message", "request_id" }`.
 | 401 | `UNAUTHORIZED` | sem credencial, ou credencial errada |
 | 404 | `REFERENCE_MONTH_NOT_AVAILABLE`, `NO_PAVEMENT_DATA` | mês sem dados, ou cidade sem nenhum dado |
 | 422 | `UNKNOWN_DIVISION` | divisão que a cidade não tem |
+| 422 | `UNKNOWN_DIVISION_LEVEL` | nível que o sistema de divisão não tem |
 | 422 | `VALIDATION_ERROR` | extensão mínima maior que a máxima |
 | 422 | `TOO_MANY_SEGMENTS`, `TOO_MANY_ROWS` | passou de `PAVEMENT_SEGMENTS_MAX_ROWS` (padrão 200.000). A API recusa em vez de cortar linhas |
 | 429 | `TOO_MANY_REQUESTS` | mais de 100 requisições por minuto por IP, no padrão |
@@ -194,27 +261,32 @@ comparar. **Falta**: a API não entrega o dado.
 | Filtros | Período | Pronto | `/months` |
 | | Divisões | Pronto | `/divisions`, `/extents`, `/segments` (ver a observação abaixo) |
 | | Extensão do logradouro | Pronto | parâmetros `street_length_*` ou coluna `street_meters` |
-| | Busca de logradouro | Derivável | nomes vêm em `/segments`; não há rota de busca |
+| | Busca de logradouro | Pronto | `/streets?search=` |
 | | Classificação viária | Falta | não está no dicionário |
 | Visão geral | Metros avaliados, Ótimo + Bom, Ruim + Péssimo | Pronto | `/indicators` |
 | | Distribuição por faixa (extensão) | Pronto | `/bands` |
 | | Evolução mensal por faixa e % Ruim + Péssimo | Derivável | `/extents` |
-| | Variação por divisão e histórico da região | Derivável | `/extents`, comparando dois meses |
+| | Variação por divisão | Pronto | `/division-changes` |
+| | Histórico da região | Derivável | `/extents` |
+| | Ruas mais críticas (% Ruim + Péssimo) | Pronto | `/streets?top=20` |
+| | Segmentos que mudaram de faixa | Pronto | `/band-changes` |
 | | Tempo percorrido, detecções, vias recapeadas | Falta | não estão no dicionário |
 | Exploração geográfica | Resumo e extensão por faixa | Pronto | `/indicators`, `/bands` |
-| | Tabela por logradouro (metros por faixa) | Derivável | `/segments`, agrupando por `street` |
+| | Tabela por logradouro (metros por faixa) | Pronto | `/streets` |
 | | Detalhe do segmento | Derivável | `/segments`: faixa, última coleta e extensão |
 | | Mapa | Falta | a geometria está no banco (`geometry`, `way`), mas a API não a lê |
-| Alertas | Ruas mais críticas (% Ruim + Péssimo) | Derivável | `/segments`, agrupando por `street` |
-| | Segmentos que mudaram de faixa, piora brusca | Derivável | `/segments` de dois meses |
-| | Região em piora contínua | Derivável | `/extents` |
+| Alertas | Piora brusca | Pronto | `/alerts` |
+| | Região em piora contínua | Pronto | `/alerts` |
 | | Surto de buracos, buraco em trecho bom, recape, via crítica muito usada | Falta | dependem de detecções, recapeamentos ou tempo |
 | Planejamento | Aba inteira | Fora | o protótipo só remete ao layout de Porto Alegre |
 | Geral | Perfis Completo e Padrão | Falta | há uma credencial única, sem perfis |
 
-**"Derivável" ainda é trabalho.** Segundo as ADRs 0002 e 0003, o InteliLens soma e filtra linhas, mas não
-calcula variação entre meses. Os itens que comparam meses precisam de uma rota nova ou de uma mudança no
-InteliLens.
+**"Derivável" agora é só somar.** O InteliLens soma e filtra linhas, mas não compara meses. Tudo o que
+comparava meses e dependia só da faixa passou a vir calculado da API (ADR 0004).
+
+**Detecções não aparecem na API.** A fonte prevista é o schema `vision` da base de cidades, mas nenhuma rota o
+consulta hoje, e não há campo nem alerta reservado para ele. Antes de ele entrar, é preciso definir como
+recortar o município (os dados são separados por contrato, não por código IBGE) e o acesso às imagens.
 
 **As divisões têm outra forma.** O protótipo usa uma hierarquia só (RPA que contém bairros). O banco tem
 dois sistemas independentes, administrativo e regional. O `parent_name` de `/divisions` só liga níveis do
@@ -238,7 +310,7 @@ resultado foi comparado, arquivo por arquivo, com o repositório:
   `src/composition/modules.ts` (registro do módulo), `src/infrastructure/config/environment.ts` e
   `.env.example` (variáveis novas). O resto é conteúdo do time: módulo, testes, spec, ADRs e `dev/`.
 
-No commit `d58219a`, `pnpm quality` passou: 181 testes, arquitetura, skills e doutrina. Os 26 testes de
+Com as rotas novas, `pnpm quality` passou: 216 testes, arquitetura, skills e doutrina. Os 30 testes de
 integração com Postgres também passaram. A execução foi em Node 22; o projeto pede Node 24.
 
 ## 6. Escolhas feitas na geração
@@ -258,19 +330,19 @@ integração com Postgres também passaram. A execução foi em Node 22; o proje
 | --- | --- | --- |
 | Módulo com portas e adapters | `src/modules/pavement/` | domínio, casos de uso, rotas e banco separados; os marcadores `intelicity:` da CLI foram mantidos |
 | Composition root | `src/composition/` | escolhe o adapter Postgres e monta o módulo uma vez |
-| Contrato de rota | `defineRoute` em `src/apps/api/http-route.ts` | as seis rotas declaram autorização, schema, erros e descrição |
+| Contrato de rota | `defineRoute` em `src/apps/api/http-route.ts` | as dez rotas declaram autorização, schema, erros e descrição |
 | Autorização por rota | `AUTHENTICATED` | sem regra declarada, a rota responde 403 |
 | Autenticação Basic | `src/infrastructure/auth/basic/` | credencial única, por variável de ambiente |
 | Borda HTTP | `src/apps/api/app.ts` | helmet, CORS fechado por padrão, limite por IP e tamanho do corpo |
 | Validação e OpenAPI | Zod, `/docs`, `docs/openapi.json` | o InteliLens importa esse contrato como conector |
-| Erros por categoria | `src/core/errors/` | cinco erros do módulo estendem `NotFoundError` ou `ValidationError` |
+| Erros por categoria | `src/core/errors/` | sete erros do módulo estendem `NotFoundError` ou `ValidationError` |
 | Conexão Postgres | `PostgresDatabase` | pool, encerramento e verificação de prontidão |
 | Relógio injetado | `Clock` | calcula o mês padrão e permite testar datas |
 | Configuração validada | `environment.ts` | o processo não sobe com variável obrigatória ausente |
 | Logs, correlação e telemetria | `src/infrastructure/observability/` | log JSON com `x-request-id`; a telemetria só envia com um coletor configurado |
 | Teste de contrato | `tests/modules/pavement/adapters/outbound/` | a mesma suíte roda no adapter de memória e no Postgres |
 | Gates e CI | `tools/`, `.github/workflows/` | `pnpm quality` e os workflows gerados |
-| Doutrina, spec, ADRs e skills | `docs/padroes/`, `.specs/`, `docs/adr/`, `.agents/` | três ADRs próprias e uma spec do módulo |
+| Doutrina, spec, ADRs e skills | `docs/padroes/`, `.specs/`, `docs/adr/`, `.agents/` | quatro ADRs próprias e uma spec do módulo |
 
 **Vieram no template e não são usados pelo módulo:** outbox e eventos (desligados), unidade de trabalho,
 idempotência, lock, migrations, cliente HTTP resiliente e o utilitário de paginação. É o esperado para uma
@@ -282,7 +354,7 @@ API que só lê.
 
 | Ponto | Padrão | Nesta API | Situação |
 | --- | --- | --- | --- |
-| Paginação de `/segments` e `/extents` | listagem que cresce é paginada | resposta única, com teto de linhas | desvio registrado (ADRs 0002 e 0003): o InteliLens não pagina |
+| Paginação de `/segments`, `/extents`, `/streets`, `/band-changes` e `/alerts` | listagem que cresce é paginada | resposta única, com teto de linhas | desvio registrado (ADRs 0002 e 0003; a 0004 está proposta): o InteliLens não pagina |
 | `/months` e `/divisions` sem página | dispensada quando o tamanho é naturalmente limitado | justificado na descrição da rota | dentro do padrão |
 | Banco inacessível | `DependencyUnavailableError`, 503 | 500 `INTERNAL_ERROR` | o adapter não traduz o erro do driver |
 | `docs/domain.md` | linguagem e regras do negócio | seções ainda com o texto do template | a preencher; o conteúdo está na spec |
@@ -318,6 +390,7 @@ Em ordem de importância.
    `push` do `quality.yml` só disparam na `main`. Hoje o deploy não roda sozinho, e a qualidade só roda em PR.
 4. **Confirmar que `data_filtro` é sempre dia 1º.** Se houver outra data, o mês aparece em `/months`, mas as
    outras rotas voltam vazias ou zeradas.
-5. **Medir `/segments` e `/extents` na base real** e decidir sobre cache. As ADRs já pedem essa medição.
-6. **Definir a origem do que falta no painel**: detecções, tempo percorrido, recapeamentos e classificação
-   viária. O mapa depende só de a API passar a ler a geometria.
+5. **Medir as rotas de linhas na base real** e decidir sobre cache. As ADRs já pedem essa medição.
+6. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
+   fonte conhecida. Detecções têm uma fonte prevista (`vision`), fora da API por enquanto.
+7. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.

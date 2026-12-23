@@ -42,6 +42,26 @@ export class TooManyExtentRowsError extends ValidationError {
   }
 }
 
+/** O recorte tem mais linhas por logradouro do que uma resposta carrega (ADR 0004). */
+export class TooManyStreetRowsError extends ValidationError {
+  override readonly code = 'TOO_MANY_ROWS';
+
+  constructor(limit: number) {
+    super(
+      `The cut has more than ${String(limit)} street rows. Narrow it with a division or street filter.`,
+    );
+  }
+}
+
+/** O sistema de divisao nao tem o nivel pedido nesta cidade. */
+export class UnknownDivisionLevelError extends ValidationError {
+  override readonly code = 'UNKNOWN_DIVISION_LEVEL';
+
+  constructor(system: DivisionSystem, level: number) {
+    super(`No ${system} division at level ${String(level)} in this city.`);
+  }
+}
+
 /** O filtro pede uma divisao que a cidade nao tem. */
 export class UnknownDivisionError extends ValidationError {
   override readonly code = 'UNKNOWN_DIVISION';

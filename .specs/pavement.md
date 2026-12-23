@@ -88,8 +88,34 @@ Todos os números respeitam os mesmos filtros:
    evolução mês a mês (RF-VG-07 e 08) e recorte por região saem da mesma resposta. Sem `month`,
    todos os meses até o mês padrão (RN-04, ADR 0003): o mês em apuração só sai se for pedido. A soma de um mês é a extensão avaliada de `/indicators`.
 
-Tempo percorrido, detecções, recapeamentos e classificação viária não têm rota: não há fonte para
-Curitiba (RN-11).
+### Entradas da fase 2: comparação entre meses (ADR 0004)
+
+O InteliLens não compara meses. Estas rotas entregam a conta pronta, com os mesmos filtros:
+
+7. **Logradouros** (`/v1/pavement/streets`): uma linha por logradouro, com metros em cada faixa, % em
+   Ruim + Péssimo e posição entre os mais críticos (RF-EG-05, RF-VG-06). Em empate, a via mais extensa
+   vem antes. A posição é a do recorte inteiro: `search` (parte do nome, sem caixa nem acento,
+   RF-COM-06) e `top` só escolhem quais linhas saem. Segmento sem nome conta na extensão, vem por último
+   e não tem posição. O total da linha é a soma das cinco faixas já arredondadas.
+8. **Variação por divisão** (`/v1/pavement/division-changes`): uma linha por divisão do nível pedido, com
+   o % em Ruim + Péssimo nos dois meses e a variação em p.p., da maior melhora à maior piora (RF-VG-09).
+   Sem `level`, o nível mais alto com mais de uma divisão. Trecho sem divisão nesse nível não entra.
+9. **Mudanças de faixa** (`/v1/pavement/band-changes`): uma linha por logradouro e transição de dois
+   níveis ou mais (RN-17, RF-VG-15): Bom para Ruim conta, Bom para Regular não. O topo traz o total que
+   piorou e o que melhorou, em metros e em % da extensão com faixa nos dois meses.
+10. **Alertas** (`/v1/pavement/alerts`): os dois tipos da RN-23 que dependem só da faixa.
+    - Piora brusca: um alerta por logradouro com qualquer extensão que caiu duas faixas ou mais.
+    - Região em piora contínua: % em Ruim + Péssimo subindo por 3 meses seguidos, o que exige 4 meses
+      seguidos com dados e pelo menos 1 km avaliado em cada um. A alta é medida com 1 casa, como o
+      painel mostra.
+
+### O que não tem rota
+
+Tempo percorrido, recapeamentos e classificação viária não têm fonte conhecida para Curitiba (RN-11).
+
+As detecções têm uma fonte prevista, o schema `vision` da base de cidades. Ele **não faz parte da API
+agora**: nenhuma rota o consulta, e não há campo nem alerta reservado para ele. Entrar exige definir
+antes como recortar o município (os dados são recortados por contrato) e o acesso às imagens.
 
 ## Exemplos de aceitação
 
@@ -104,6 +130,14 @@ Curitiba (RN-11).
 | filtro `administrative_division=Cidade` | peço o resumo | entram os segmentos de todos os bairros dela |
 | filtro um nome que a cidade não tem | peço o resumo | erro 422 `UNKNOWN_DIVISION` |
 | peço um mês sem dados | peço o resumo | erro 404 `REFERENCE_MONTH_NOT_AVAILABLE` |
+| a rua X tem 60% e a rua Y tem 80% em Ruim + Péssimo | peço os logradouros | Y é a posição 1 e X, a 2 |
+| duas ruas com o mesmo %, uma de 500 m e outra de 100 m | peço os logradouros | a de 500 m vem antes |
+| existe "Av. Mal. Floriano Peixoto" | peço os logradouros com `search=floriano` | ela aparece, com a posição do recorte inteiro |
+| 200 m foram de Bom para Ruim e 100 m, de Bom para Regular | peço as mudanças de faixa | só os 200 m contam como piora |
+| um segmento não tinha faixa no mês anterior | peço as mudanças de faixa | ele não entra na base nem nas mudanças |
+| não há dados no mês anterior | peço as mudanças de faixa | `previous_month` e percentuais nulos, lista vazia |
+| uma divisão foi de 10,0% a 11,0%, 12,0% e 13,0% em 4 meses seguidos, com 1 km em cada | peço os alertas | há um alerta de piora contínua, de 3,0 p.p. |
+| a mesma divisão, com 12,0% repetido no último mês | peço os alertas | não há alerta de piora contínua |
 | a soma das cinco faixas | qualquer filtro | é igual à extensão avaliada (RF-COM-01) |
 
 ## Invariantes
@@ -117,9 +151,8 @@ Curitiba (RN-11).
 
 ## Fora de escopo
 
-- Fase 2 em diante: histórico, variação por região, tabela por logradouro, ranking, mudanças de
-  faixa, mapa, detalhe do segmento e alertas.
-- Tempo percorrido, uso da via, detecções e recapeamentos: não há fonte para Curitiba.
+- Mapa: a geometria está na origem, mas falta confirmar o SRID e o formato que o InteliLens consome.
+- Tempo percorrido, uso da via, recapeamentos e detecções, e os quatro alertas que dependem deles.
+- Ajuste dos limites de alerta pelo usuário: valem os padrões da RN-23.
 - Perfis de visualização (RNF-08): com Basic Auth o único cliente é o InteliLens; enquanto não houver
   dado restrito, a API não diferencia perfis.
-- Busca de logradouro sem acento (RF-COM-06): vem com a rota de busca, na fase 2.

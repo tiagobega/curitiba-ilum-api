@@ -1,6 +1,8 @@
 import type { DivisionExtent } from '../entities/division-extent.entity.js';
+import type { DivisionMonthExtent } from '../entities/division-month-extent.entity.js';
 import type { Division } from '../entities/division.entity.js';
 import type { SegmentPiece } from '../entities/segment-piece.entity.js';
+import type { StreetTransition } from '../entities/street-transition.entity.js';
 import type { BandExtents } from '../value-objects/quality-band.vo.js';
 import type { DivisionSystem, QualityFilter } from '../value-objects/quality-filter.vo.js';
 import type { ReferenceMonth } from '../value-objects/reference-month.vo.js';
@@ -41,4 +43,22 @@ export interface PavementQualityRepository {
     filter: QualityFilter,
     limit: number,
   ): Promise<readonly DivisionExtent[]>;
+
+  /**
+   * A extensao de cada logradouro por faixa no mes e faixa no mes `previous`, no recorte, em qualquer
+   * ordem. Sem `previous`, toda faixa anterior vem nula. Devolve no maximo `limit` linhas.
+   */
+  measureStreetTransitions(
+    month: ReferenceMonth,
+    previous: ReferenceMonth | null,
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly StreetTransition[]>;
+
+  /** A extensao de cada faixa por mes e divisao do sistema, no recorte, em qualquer ordem. */
+  measureDivisionMonths(
+    system: DivisionSystem,
+    months: readonly ReferenceMonth[],
+    filter: QualityFilter,
+  ): Promise<readonly DivisionMonthExtent[]>;
 }

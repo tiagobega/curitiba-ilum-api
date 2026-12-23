@@ -6,6 +6,7 @@ import {
 import { ReferenceMonth } from '../../../../../src/modules/pavement/domain/value-objects/reference-month.vo.js';
 
 const NOVEMBER = ReferenceMonth.parse('2026-11');
+const OCTOBER = ReferenceMonth.parse('2026-10');
 
 function filter(overrides: Partial<QualityFilter>): QualityFilter {
   return { ...NO_FILTER, ...overrides };
@@ -213,6 +214,85 @@ export function describePavementQualityContract(
       const extents = await (await repository()).listDivisionExtents('all', NO_FILTER, 3);
       expect(extents).toHaveLength(3);
       expect(extents[2]?.month.toString()).toBe('2026-10');
+    });
+
+    const transitionRows = (
+      transitions: Awaited<ReturnType<PavementQualityRepository['measureStreetTransitions']>>,
+    ) =>
+      transitions
+        .map(({ street, streetMeters, previousBand, band, meters }) =>
+          [street, streetMeters, previousBand ?? '-', band, meters].join('|'),
+        )
+        .sort();
+
+    it('measures each street by its band now and in the previous month', async () => {
+      const rows = await (
+        await repository()
+      ).measureStreetTransitions(NOVEMBER, OCTOBER, NO_FILTER, 100);
+      expect(transitionRows(rows)).toEqual([
+        'Rua A|100|poor|good|100',
+        'Rua B|100|very_poor|very_poor|100',
+        'Rua C|50|fair|fair|50',
+      ]);
+    });
+
+    it('has no previous band without a previous month or a previous measurement', async () => {
+      const repo = await repository();
+      const alone = await repo.measureStreetTransitions(NOVEMBER, null, NO_FILTER, 100);
+      expect(alone.map(({ previousBand }) => previousBand)).toEqual([null, null, null]);
+      const august = ReferenceMonth.parse('2026-08');
+      expect(
+        transitionRows(await repo.measureStreetTransitions(NOVEMBER, august, NO_FILTER, 100)),
+      ).toEqual([
+        'Rua A|100|excellent|good|100',
+        'Rua B|100|-|very_poor|100',
+        'Rua C|50|-|fair|50',
+      ]);
+    });
+
+    it('cuts the street transitions like every other question, up to the limit', async () => {
+      const repo = await repository();
+      const cut = filter({ administrativeDivisionIds: [11], streetLengthMin: 60 });
+      expect(
+        transitionRows(await repo.measureStreetTransitions(NOVEMBER, OCTOBER, cut, 100)),
+      ).toEqual(['Rua A|100|poor|good|60']);
+      expect(await repo.measureStreetTransitions(NOVEMBER, OCTOBER, NO_FILTER, 2)).toHaveLength(2);
+    });
+
+    const divisionRows = (
+      extents: Awaited<ReturnType<PavementQualityRepository['measureDivisionMonths']>>,
+    ) =>
+      extents
+        .map(({ month, divisionId, band, meters }) =>
+          [month.toString(), divisionId ?? '-', band, meters].join('|'),
+        )
+        .sort();
+
+    it('measures the bands of each division of a system, only in the months asked for', async () => {
+      const repo = await repository();
+      expect(
+        divisionRows(
+          await repo.measureDivisionMonths('administrative', [OCTOBER, NOVEMBER], NO_FILTER),
+        ),
+      ).toEqual([
+        '2026-10|11|fair|50',
+        '2026-10|11|poor|60',
+        '2026-10|12|poor|40',
+        '2026-10|12|very_poor|100',
+        '2026-11|11|fair|50',
+        '2026-11|11|good|60',
+        '2026-11|12|good|40',
+        '2026-11|12|very_poor|100',
+      ]);
+      expect(
+        divisionRows(
+          await repo.measureDivisionMonths(
+            'regional',
+            [NOVEMBER],
+            filter({ administrativeDivisionIds: [12], streetLengthMax: 100 }),
+          ),
+        ),
+      ).toEqual(['2026-11|20|good|40', '2026-11|21|very_poor|100']);
     });
   });
 }

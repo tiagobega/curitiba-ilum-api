@@ -1,6 +1,8 @@
 import type { DivisionExtent } from '../../../domain/entities/division-extent.entity.js';
+import type { DivisionMonthExtent } from '../../../domain/entities/division-month-extent.entity.js';
 import type { Division } from '../../../domain/entities/division.entity.js';
 import type { SegmentPiece } from '../../../domain/entities/segment-piece.entity.js';
+import type { StreetTransition } from '../../../domain/entities/street-transition.entity.js';
 import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
 import {
   emptyBandExtents,
@@ -189,6 +191,53 @@ export class PavementQualityRepositoryMemory implements PavementQualityRepositor
         .slice(0, limit)
         .map(({ extent }) => extent),
     );
+  }
+
+  measureStreetTransitions(
+    month: ReferenceMonth,
+    previous: ReferenceMonth | null,
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly StreetTransition[]> {
+    const before = new Map(
+      this.data.segments
+        .filter((segment) => segment.month === previous?.toString())
+        .map((segment) => [`${String(segment.osmId)}-${String(segment.segmentId)}`, segment.band]),
+    );
+    const rows = new Map<string, StreetTransition>();
+    for (const { row, stretch, streetMeters } of this.selectedStretches(month, filter)) {
+      const previousBand = before.get(`${String(row.osmId)}-${String(row.segmentId)}`) ?? null;
+      const key = JSON.stringify([row.street, row.band, previousBand]);
+      rows.set(key, {
+        street: row.street,
+        streetMeters,
+        band: row.band,
+        previousBand,
+        meters: (rows.get(key)?.meters ?? 0) + stretch.length,
+      });
+    }
+    return Promise.resolve([...rows.values()].slice(0, limit));
+  }
+
+  measureDivisionMonths(
+    system: DivisionSystem,
+    months: readonly ReferenceMonth[],
+    filter: QualityFilter,
+  ): Promise<readonly DivisionMonthExtent[]> {
+    const rows = new Map<string, DivisionMonthExtent>();
+    for (const month of months) {
+      for (const { row, stretch } of this.selectedStretches(month, filter)) {
+        const divisionId = stretch[STRETCH_DIVISION[system]];
+        const key = JSON.stringify([month.toString(), divisionId, row.band]);
+        rows.set(key, {
+          month,
+          divisionId,
+          band: row.band,
+          meters: (rows.get(key)?.meters ?? 0) + stretch.length,
+        });
+      }
+    }
+    return Promise.resolve([...rows.values()]);
   }
 
   private nameOf(system: DivisionSystem, id: number | null): string | null {

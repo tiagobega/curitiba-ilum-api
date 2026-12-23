@@ -42,7 +42,8 @@ const DIRECTION: Readonly<Record<QualityIndicatorKey, 1 | -1 | 0>> = {
   critical_share: -1,
 };
 
-function assess(indicator: QualityIndicatorKey, change: number | null): Assessment | null {
+/** A leitura da variacao de um indicador; nula quando nao ha o que comparar. */
+export function assess(indicator: QualityIndicatorKey, change: number | null): Assessment | null {
   if (change === null) return null;
   const direction = DIRECTION[indicator];
   if (direction === 0) return 'neutral';

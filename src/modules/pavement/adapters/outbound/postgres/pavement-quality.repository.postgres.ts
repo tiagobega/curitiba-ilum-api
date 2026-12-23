@@ -1,7 +1,9 @@
 import type { PostgresDatabase } from '../../../../../infrastructure/persistence/postgres/connection.js';
 import type { DivisionExtent } from '../../../domain/entities/division-extent.entity.js';
+import type { DivisionMonthExtent } from '../../../domain/entities/division-month-extent.entity.js';
 import type { Division } from '../../../domain/entities/division.entity.js';
 import type { SegmentPiece } from '../../../domain/entities/segment-piece.entity.js';
+import type { StreetTransition } from '../../../domain/entities/street-transition.entity.js';
 import type { PavementQualityRepository } from '../../../domain/ports/pavement-quality.repository.js';
 import {
   emptyBandExtents,
@@ -235,6 +237,87 @@ interface DivisionExtentRow {
   meters: string | number;
 }
 
+/**
+ * A extensao por logradouro, faixa do mes e faixa do mes anterior. Mesmos parametros do
+ * `SEGMENT_PIECES_SQL`, com $9 o primeiro dia do mes anterior (`null`, sem comparacao) e $10 o limite.
+ * O agrupamento fica no banco: a cidade inteira volta em milhares de linhas, nao em segmentos.
+ */
+const STREET_TRANSITIONS_SQL = `
+  WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
+  ${descendantsCte('reg', 'regional', '$5')},
+  ${PIECES_CTE},
+  previous AS MATERIALIZED (
+    SELECT osm_id, segment_id, cor
+    FROM qualidade_pav.fato_rugosidade
+    WHERE ibge_code = $1 AND data_filtro = $9::date AND cor BETWEEN 1 AND 5
+  ),
+  measured AS (
+    SELECT f.osm_id, f.segment_id, f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg,
+           SUM(s.length) OVER (PARTITION BY f.osm_name) AS street_length
+    FROM qualidade_pav.fato_rugosidade f
+    JOIN pieces s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1 AND f.data_filtro = $3::date
+      AND f.cor BETWEEN 1 AND 5
+  )
+  SELECT m.osm_name, m.street_length, m.cor, p.cor AS previous_cor, SUM(m.length) AS meters
+  FROM measured m
+  LEFT JOIN previous p ON p.osm_id = m.osm_id AND p.segment_id = m.segment_id
+  WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
+    AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
+    AND ($6::text IS NULL OR m.osm_name = $6::text)
+    AND ($7::float8 IS NULL OR m.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR m.street_length <= $8::float8)
+  GROUP BY m.osm_name, m.street_length, m.cor, p.cor
+  LIMIT $10`;
+
+interface StreetTransitionRow {
+  osm_name: string | null;
+  street_length: string | number;
+  cor: number;
+  previous_cor: number | null;
+  meters: string | number;
+}
+
+/**
+ * A extensao de cada faixa por mes ($3) e divisao de um sistema. Agrupa pelo id: subir para a ancestral
+ * do nivel pedido e regra do dominio. A extensao do logradouro so e calculada quando o filtro a usa.
+ */
+function divisionMonthsSql(system: DivisionSystem, filtersStreetLength: boolean): string {
+  const column = DIVISION_SOURCES[system].segment;
+  return `
+  WITH RECURSIVE ${descendantsCte('adm', 'administrative', '$4')},
+  ${descendantsCte('reg', 'regional', '$5')},
+  ${PIECES_CTE},
+  measured AS (
+    SELECT f.data_filtro, f.cor, f.osm_name, s.length, s.id_div_adm, s.id_div_reg,
+           ${
+             filtersStreetLength
+               ? 'SUM(s.length) OVER (PARTITION BY f.data_filtro, f.osm_name)'
+               : 'NULL::float8'
+           } AS street_length
+    FROM qualidade_pav.fato_rugosidade f
+    JOIN pieces s ON s.osm_id = f.osm_id AND s.segment_id = f.segment_id
+    WHERE f.ibge_code = $1 AND f.data_filtro = ANY($3::date[])
+      AND f.cor BETWEEN 1 AND 5
+  )
+  SELECT to_char(m.data_filtro, 'YYYY-MM') AS month, m.${column} AS division_id, m.cor,
+         SUM(m.length) AS meters
+  FROM measured m
+  WHERE (cardinality($4::bigint[]) = 0 OR m.id_div_adm IN (SELECT id FROM adm))
+    AND (cardinality($5::bigint[]) = 0 OR m.id_div_reg IN (SELECT id FROM reg))
+    AND ($6::text IS NULL OR m.osm_name = $6::text)
+    AND ($7::float8 IS NULL OR m.street_length >= $7::float8)
+    AND ($8::float8 IS NULL OR m.street_length <= $8::float8)
+  GROUP BY m.data_filtro, m.${column}, m.cor`;
+}
+
+interface DivisionMonthRow {
+  month: string;
+  division_id: string | number | null;
+  cor: number;
+  meters: string | number;
+}
+
 interface DivisionRow {
   id: string | number;
   name: string | null;
@@ -367,6 +450,74 @@ export class PavementQualityRepositoryPostgres implements PavementQualityReposit
           month: ReferenceMonth.parse(row.month),
           administrativeDivision: row.administrative_name,
           regionalDivision: row.regional_name,
+          band,
+          meters: Number(row.meters),
+        },
+      ];
+    });
+  }
+
+  async measureStreetTransitions(
+    month: ReferenceMonth,
+    previous: ReferenceMonth | null,
+    filter: QualityFilter,
+    limit: number,
+  ): Promise<readonly StreetTransition[]> {
+    const { rows } = await this.database
+      .executor()
+      .query<StreetTransitionRow>(STREET_TRANSITIONS_SQL, [
+        this.ibgeCode,
+        this.ibgeCode,
+        month.firstDay(),
+        filter.administrativeDivisionIds,
+        filter.regionalDivisionIds,
+        filter.street ?? null,
+        filter.streetLengthMin ?? null,
+        filter.streetLengthMax ?? null,
+        previous?.firstDay() ?? null,
+        limit,
+      ]);
+    return rows.flatMap((row) => {
+      const band = BAND_BY_COR[row.cor];
+      if (band === undefined) return [];
+      return [
+        {
+          street: row.osm_name,
+          streetMeters: Number(row.street_length),
+          band,
+          previousBand: row.previous_cor === null ? null : (BAND_BY_COR[row.previous_cor] ?? null),
+          meters: Number(row.meters),
+        },
+      ];
+    });
+  }
+
+  async measureDivisionMonths(
+    system: DivisionSystem,
+    months: readonly ReferenceMonth[],
+    filter: QualityFilter,
+  ): Promise<readonly DivisionMonthExtent[]> {
+    const filtersStreetLength =
+      filter.streetLengthMin !== undefined || filter.streetLengthMax !== undefined;
+    const { rows } = await this.database
+      .executor()
+      .query<DivisionMonthRow>(divisionMonthsSql(system, filtersStreetLength), [
+        this.ibgeCode,
+        this.ibgeCode,
+        months.map((month) => month.firstDay()),
+        filter.administrativeDivisionIds,
+        filter.regionalDivisionIds,
+        filter.street ?? null,
+        filter.streetLengthMin ?? null,
+        filter.streetLengthMax ?? null,
+      ]);
+    return rows.flatMap((row) => {
+      const band = BAND_BY_COR[row.cor];
+      if (band === undefined) return [];
+      return [
+        {
+          month: ReferenceMonth.parse(row.month),
+          divisionId: row.division_id === null ? null : Number(row.division_id),
           band,
           meters: Number(row.meters),
         },

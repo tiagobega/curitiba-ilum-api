@@ -1525,6 +1525,1143 @@
           }
         ]
       }
+    },
+    "/v1/pavement/streets": {
+      "get": {
+        "summary": "Lista os logradouros do mês, com a extensão em cada faixa e a posição entre os mais críticos.",
+        "tags": [
+          "pavement"
+        ],
+        "description": "Uma linha por logradouro no recorte: extensão em cada faixa, % em Ruim + Péssimo e posição no ranking de ruas mais críticas (RF-EG-05, RF-VG-06). Vem ordenada pelo ranking; em empate, a via mais extensa primeiro. search busca por parte do nome, sem caixa nem acento (RF-COM-06), e top devolve só as primeiras posições. Sem paginação, até PAVEMENT_SEGMENTS_MAX_ROWS linhas (ADR 0004).\n\n**Autorização:** qualquer credencial válida.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Mês de referência, AAAA-MM (opções em GET /v1/pavement/months, campo month). Ausente, o último mês consolidado (RN-04)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "administrative_division",
+            "required": false,
+            "description": "Divisão administrativa (ex.: bairro), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=administrative, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "regional_division",
+            "required": false,
+            "description": "Divisão regional (ex.: regional), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=regional, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "street",
+            "required": false,
+            "description": "Logradouro, pelo nome exato."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_min",
+            "required": false,
+            "description": "Extensão mínima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_max",
+            "required": false,
+            "description": "Extensão máxima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "description": "Parte do nome do logradouro, sem diferenciar caixa e acento (RF-COM-06)."
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "in": "query",
+            "name": "top",
+            "required": false,
+            "description": "Só as primeiras posições do ranking; o painel usa 20 (RF-VG-06)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "description": "Mês de referência, AAAA-MM."
+                          },
+                          "critical_rank": {
+                            "nullable": true,
+                            "description": "Posição entre as ruas mais críticas do recorte (RF-VG-06); nula para segmentos sem nome.",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "street": {
+                            "nullable": true,
+                            "description": "Logradouro; nulo para segmentos sem nome.",
+                            "type": "string"
+                          },
+                          "street_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro na cidade no mês, em metros (RN-10)."
+                          },
+                          "critical_share_pct": {
+                            "type": "number",
+                            "description": "% da extensão do logradouro no recorte em Ruim + Péssimo."
+                          },
+                          "extension_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro no recorte, em metros: a soma das cinco faixas."
+                          },
+                          "extension_excellent_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro em Ótimo, em metros."
+                          },
+                          "extension_good_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro em Bom, em metros."
+                          },
+                          "extension_fair_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro em Regular, em metros."
+                          },
+                          "extension_poor_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro em Ruim, em metros."
+                          },
+                          "extension_very_poor_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro em Péssimo, em metros."
+                          },
+                          "extension_critical_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro em Ruim + Péssimo, em metros."
+                          }
+                        },
+                        "required": [
+                          "month",
+                          "critical_rank",
+                          "street",
+                          "street_meters",
+                          "critical_share_pct",
+                          "extension_meters",
+                          "extension_excellent_meters",
+                          "extension_good_meters",
+                          "extension_fair_meters",
+                          "extension_poor_meters",
+                          "extension_very_poor_meters",
+                          "extension_critical_meters"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Uma linha por logradouro, na ordem do ranking de ruas mais críticas."
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do schema (corpo, parâmetros ou cabeçalhos). Não repita sem corrigir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, expirada ou inválida. Repita só com uma credencial válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Credencial válida, sem permissão para esta rota. Uma nova tentativa não muda o resultado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "O mês pedido não tem dados, ou a cidade ainda não tem nenhum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Divisão que a cidade não tem, extensão mínima maior que a máxima, ou recorte acima do teto de linhas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido. Repita depois do tempo indicado em Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado no servidor. Repita só se a operação for idempotente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pavement/division-changes": {
+      "get": {
+        "summary": "Lista a variação de Ruim + Péssimo de cada divisão contra o mês anterior.",
+        "tags": [
+          "pavement"
+        ],
+        "description": "Uma linha por divisão do sistema e nível pedidos, com o % da extensão em Ruim + Péssimo no mês, no mês anterior e a variação em p.p. (RF-VG-09), da maior melhora para a maior piora. Sem level, usa o nível mais alto com mais de uma divisão. Não é paginada: é limitada pelas divisões da cidade.\n\n**Autorização:** qualquer credencial válida.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Mês de referência, AAAA-MM (opções em GET /v1/pavement/months, campo month). Ausente, o último mês consolidado (RN-04)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "administrative_division",
+            "required": false,
+            "description": "Divisão administrativa (ex.: bairro), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=administrative, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "regional_division",
+            "required": false,
+            "description": "Divisão regional (ex.: regional), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=regional, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "street",
+            "required": false,
+            "description": "Logradouro, pelo nome exato."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_min",
+            "required": false,
+            "description": "Extensão mínima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_max",
+            "required": false,
+            "description": "Extensão máxima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "administrative",
+                "regional"
+              ]
+            },
+            "in": "query",
+            "name": "system",
+            "required": true,
+            "description": "Sistema de divisão: administrative (ex.: bairros) ou regional."
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "description": "Nível da hierarquia (campo level de GET /v1/pavement/divisions). Ausente, o mais alto com mais de uma divisão."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "description": "Mês de referência dos números, AAAA-MM."
+                    },
+                    "previous_month": {
+                      "nullable": true,
+                      "description": "Mês comparado, AAAA-MM; nulo quando o mês anterior não tem dados.",
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "division": {
+                            "type": "string",
+                            "description": "Nome da divisão: o valor dos filtros de divisão."
+                          },
+                          "level": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Nível na hierarquia; quanto menor, mais abrangente."
+                          },
+                          "level_name": {
+                            "nullable": true,
+                            "description": "Nome do nível (ex.: Bairro, Regional).",
+                            "type": "string"
+                          },
+                          "parent_division": {
+                            "nullable": true,
+                            "description": "Divisão acima, no mesmo sistema.",
+                            "type": "string"
+                          },
+                          "extension_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão avaliada da divisão no mês, em metros."
+                          },
+                          "extension_critical_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão em Ruim + Péssimo no mês, em metros."
+                          },
+                          "critical_share_pct": {
+                            "nullable": true,
+                            "description": "% da extensão avaliada em Ruim + Péssimo; nulo sem extensão no mês.",
+                            "type": "number"
+                          },
+                          "previous_critical_share_pct": {
+                            "nullable": true,
+                            "description": "O mesmo % no mês anterior; nulo sem dados.",
+                            "type": "number"
+                          },
+                          "change_pp": {
+                            "nullable": true,
+                            "description": "Variação em p.p. contra o mês anterior (RN-07); negativa é melhora.",
+                            "type": "number"
+                          },
+                          "assessment": {
+                            "nullable": true,
+                            "description": "Leitura da variação: improved, worsened ou unchanged; nula sem comparação.",
+                            "type": "string",
+                            "enum": [
+                              "improved",
+                              "worsened",
+                              "unchanged",
+                              "neutral"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "division",
+                          "level",
+                          "level_name",
+                          "parent_division",
+                          "extension_meters",
+                          "extension_critical_meters",
+                          "critical_share_pct",
+                          "previous_critical_share_pct",
+                          "change_pp",
+                          "assessment"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Uma linha por divisão, da maior melhora para a maior piora."
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "previous_month",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do schema (corpo, parâmetros ou cabeçalhos). Não repita sem corrigir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, expirada ou inválida. Repita só com uma credencial válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Credencial válida, sem permissão para esta rota. Uma nova tentativa não muda o resultado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "O mês pedido não tem dados, ou a cidade ainda não tem nenhum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Divisão que a cidade não tem, extensão mínima maior que a máxima, ou nível que o sistema não tem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido. Repita depois do tempo indicado em Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado no servidor. Repita só se a operação for idempotente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pavement/band-changes": {
+      "get": {
+        "summary": "Lista o que mudou duas faixas ou mais desde o mês anterior, por logradouro.",
+        "tags": [
+          "pavement"
+        ],
+        "description": "Uma linha por logradouro e transição de faixa (ex.: Bom para Ruim), só com saltos de dois níveis ou mais (RN-17, RF-VG-15). O topo traz o total que piorou e o que melhorou, em metros e em % da extensão com faixa nos dois meses. Sem mês anterior com dados, a lista vem vazia. Sem paginação (ADR 0004).\n\n**Autorização:** qualquer credencial válida.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Mês de referência, AAAA-MM (opções em GET /v1/pavement/months, campo month). Ausente, o último mês consolidado (RN-04)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "administrative_division",
+            "required": false,
+            "description": "Divisão administrativa (ex.: bairro), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=administrative, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "regional_division",
+            "required": false,
+            "description": "Divisão regional (ex.: regional), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=regional, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "street",
+            "required": false,
+            "description": "Logradouro, pelo nome exato."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_min",
+            "required": false,
+            "description": "Extensão mínima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_max",
+            "required": false,
+            "description": "Extensão máxima do logradouro na cidade, em metros (RN-10)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "description": "Mês de referência dos números, AAAA-MM."
+                    },
+                    "previous_month": {
+                      "nullable": true,
+                      "description": "Mês comparado, AAAA-MM; nulo quando o mês anterior não tem dados.",
+                      "type": "string"
+                    },
+                    "comparable_meters": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Extensão com faixa nos dois meses, em metros."
+                    },
+                    "worsened_meters": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Extensão que piorou duas faixas ou mais, em metros."
+                    },
+                    "worsened_share_pct": {
+                      "nullable": true,
+                      "description": "Extensão que piorou duas faixas ou mais, em % da extensão com faixa nos dois meses.",
+                      "type": "number"
+                    },
+                    "improved_meters": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Extensão que melhorou duas faixas ou mais, em metros."
+                    },
+                    "improved_share_pct": {
+                      "nullable": true,
+                      "description": "Extensão que melhorou duas faixas ou mais, em % da extensão com faixa nos dois meses.",
+                      "type": "number"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "worsened",
+                              "improved"
+                            ],
+                            "description": "Sentido da mudança: worsened (piorou) ou improved (melhorou)."
+                          },
+                          "street": {
+                            "nullable": true,
+                            "description": "Logradouro; nulo para segmentos sem nome.",
+                            "type": "string"
+                          },
+                          "from_band": {
+                            "type": "string",
+                            "enum": [
+                              "excellent",
+                              "good",
+                              "fair",
+                              "poor",
+                              "very_poor"
+                            ],
+                            "description": "Faixa no mês anterior."
+                          },
+                          "from_label": {
+                            "type": "string",
+                            "enum": [
+                              "Ótimo",
+                              "Bom",
+                              "Regular",
+                              "Ruim",
+                              "Péssimo"
+                            ],
+                            "description": "Nome da faixa no mês anterior."
+                          },
+                          "from_color": {
+                            "type": "string",
+                            "description": "Cor da faixa no mês anterior, em hexadecimal."
+                          },
+                          "to_band": {
+                            "type": "string",
+                            "enum": [
+                              "excellent",
+                              "good",
+                              "fair",
+                              "poor",
+                              "very_poor"
+                            ],
+                            "description": "Faixa no mês de referência."
+                          },
+                          "to_label": {
+                            "type": "string",
+                            "enum": [
+                              "Ótimo",
+                              "Bom",
+                              "Regular",
+                              "Ruim",
+                              "Péssimo"
+                            ],
+                            "description": "Nome da faixa no mês de referência."
+                          },
+                          "to_color": {
+                            "type": "string",
+                            "description": "Cor da faixa no mês de referência, em hexadecimal."
+                          },
+                          "extension_meters": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Extensão do logradouro que fez esta transição, em metros."
+                          }
+                        },
+                        "required": [
+                          "direction",
+                          "street",
+                          "from_band",
+                          "from_label",
+                          "from_color",
+                          "to_band",
+                          "to_label",
+                          "to_color",
+                          "extension_meters"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Uma linha por logradouro e transição: primeiro o que piorou, da maior extensão para a menor."
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "previous_month",
+                    "comparable_meters",
+                    "worsened_meters",
+                    "worsened_share_pct",
+                    "improved_meters",
+                    "improved_share_pct",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do schema (corpo, parâmetros ou cabeçalhos). Não repita sem corrigir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, expirada ou inválida. Repita só com uma credencial válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Credencial válida, sem permissão para esta rota. Uma nova tentativa não muda o resultado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "O mês pedido não tem dados, ou a cidade ainda não tem nenhum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Divisão que a cidade não tem, extensão mínima maior que a máxima, ou recorte acima do teto de linhas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido. Repita depois do tempo indicado em Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado no servidor. Repita só se a operação for idempotente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pavement/alerts": {
+      "get": {
+        "summary": "Lista os alertas do mês que dependem só da faixa de qualidade.",
+        "tags": [
+          "pavement"
+        ],
+        "description": "Uma linha por alerta do mês (RN-23, RF-AL-01), na ordem dos tipos do requisito e, em cada tipo, do maior valor para o menor. Traz dois dos seis alertas: piora brusca e região em piora contínua. Os outros quatro dependem de detecções, recapeamentos ou tempo percorrido, que esta API não lê. division_system e division_level valem só para o alerta de região.\n\n**Autorização:** qualquer credencial válida.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Mês de referência, AAAA-MM (opções em GET /v1/pavement/months, campo month). Ausente, o último mês consolidado (RN-04)."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "administrative_division",
+            "required": false,
+            "description": "Divisão administrativa (ex.: bairro), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=administrative, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "regional_division",
+            "required": false,
+            "description": "Divisão regional (ex.: regional), pelo nome, de qualquer nível; inclui as divisões dentro dela. Opções em GET /v1/pavement/divisions?system=regional, campo name."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "street",
+            "required": false,
+            "description": "Logradouro, pelo nome exato."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_min",
+            "required": false,
+            "description": "Extensão mínima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "street_length_max",
+            "required": false,
+            "description": "Extensão máxima do logradouro na cidade, em metros (RN-10)."
+          },
+          {
+            "schema": {
+              "default": "regional",
+              "type": "string",
+              "enum": [
+                "administrative",
+                "regional"
+              ]
+            },
+            "in": "query",
+            "name": "division_system",
+            "required": false,
+            "description": "Sistema de divisão do alerta de região: regional (padrão) ou administrative."
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "division_level",
+            "required": false,
+            "description": "Nível do alerta de região. Ausente, o mais alto com mais de uma divisão."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "description": "Mês de referência, AAAA-MM."
+                          },
+                          "alert_type": {
+                            "type": "string",
+                            "enum": [
+                              "sharp_worsening",
+                              "division_continuous_worsening"
+                            ],
+                            "description": "Tipo do alerta (RN-23)."
+                          },
+                          "alert_label": {
+                            "type": "string",
+                            "enum": [
+                              "Piora brusca",
+                              "Região em piora contínua"
+                            ],
+                            "description": "Nome do alerta como o painel mostra."
+                          },
+                          "street": {
+                            "nullable": true,
+                            "description": "Logradouro do alerta; nulo no alerta de região e em segmentos sem nome.",
+                            "type": "string"
+                          },
+                          "division": {
+                            "nullable": true,
+                            "description": "Divisão do alerta; nula no de logradouro.",
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number",
+                            "description": "Valor medido, na unidade de unit."
+                          },
+                          "unit": {
+                            "type": "string",
+                            "enum": [
+                              "m",
+                              "p.p."
+                            ],
+                            "description": "m: extensão que caiu de faixa. p.p.: alta acumulada de Ruim + Péssimo."
+                          },
+                          "detail": {
+                            "type": "string",
+                            "description": "O que foi medido, em texto pronto para a tela."
+                          },
+                          "threshold": {
+                            "type": "string",
+                            "description": "O limite que disparou o alerta, em texto."
+                          }
+                        },
+                        "required": [
+                          "month",
+                          "alert_type",
+                          "alert_label",
+                          "street",
+                          "division",
+                          "value",
+                          "unit",
+                          "detail",
+                          "threshold"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Uma linha por alerta do mês; vazia quando não há nenhum."
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do schema (corpo, parâmetros ou cabeçalhos). Não repita sem corrigir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, expirada ou inválida. Repita só com uma credencial válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Credencial válida, sem permissão para esta rota. Uma nova tentativa não muda o resultado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "O mês pedido não tem dados, ou a cidade ainda não tem nenhum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Divisão que a cidade não tem, extensão mínima maior que a máxima, nível que o sistema não tem, ou recorte acima do teto de linhas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido. Repita depois do tempo indicado em Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado no servidor. Repita só se a operação for idempotente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
     }
   }
 }
