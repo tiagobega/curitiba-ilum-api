@@ -11,6 +11,7 @@ Este documento tem duas partes:
 | Factory | tag `v0.8.0` (a `main` da factory já passou da `v0.12.0`) |
 | Banco | *Dicionário de dados: Qualidade do pavimento (Power BI)*, 11/12/2026 |
 | Objetivo | protótipo `Painel_Pavimento_V2.html` (dados simulados) |
+| Imagens | [arquivo editável no Figma](https://www.figma.com/design/krpuhr4N8LtjSApnbKd3J3) |
 
 Os exemplos de resposta saíram da API rodando com a base sintética (`dev/seed-pavement.sql`): os
 números são inventados. A base real não foi acessada para escrever este documento.
@@ -29,16 +30,7 @@ números são inventados. A base real não foi acessada para escrever este docum
 
 # Parte 1: do banco ao painel
 
-```mermaid
-flowchart LR
-  F[(fato_rugosidade)] --> R[Adapter Postgres<br/>SQL + tradução de cor]
-  S[(segmentos_10m)] --> R
-  A[(dim_div_adm)] --> R
-  G[(dim_div_reg)] --> R
-  R --> U[Casos de uso<br/>mês padrão, filtros, percentuais]
-  U --> H[Rotas /v1/pavement<br/>JSON em data]
-  H --> I[InteliLens<br/>soma e filtra no navegador]
-```
+![Fluxo do dado: quatro tabelas do banco, consulta, regras e entrega na API, seis rotas e o painel no InteliLens](imagens/pavimento-fluxo.png)
 
 ## 1. O que ela lê do banco
 
@@ -91,6 +83,8 @@ nenhum valor da requisição é concatenado no SQL. Elas estão todas em
 
 **Por que somar os trechos.** A nota vale para 100 m, mas a divisão é de cada trecho de 10 m. Um segmento
 com 60 m num bairro e 40 m em outro vira duas linhas, de 60 e 40. Assim, nada é contado duas vezes.
+
+![Um segmento de 100 m com seis trechos no bairro A e quatro no bairro B vira duas linhas, de 60 m e 40 m](imagens/pavimento-trechos.png)
 
 **Desempenho.** `/segments` e `/extents` somam os trechos antes de juntar com o fato, para não refazer a
 soma a cada mês. A extensão do logradouro usa uma janela (`SUM ... OVER`): segundo o comentário no
@@ -229,6 +223,8 @@ mesmo sistema. Para saber quais bairros estão numa regional, use os pares que a
 ---
 
 # Parte 2: o que veio da backend-factory
+
+![O que a factory gerou, o que o time escreveu e os três arquivos do template que mudaram](imagens/pavimento-factory.png)
 
 ## 5. Como foi conferido
 
