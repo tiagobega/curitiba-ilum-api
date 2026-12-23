@@ -1,6 +1,6 @@
 # ADR 0004: calcular na API o que compara meses ou ordena logradouros
 
-- Status: proposed
+- Status: accepted
 - Data: 2026-12-23
 - Decisores: Tiago Bega
 
@@ -22,14 +22,16 @@ requisito em cada painel.
 **O InteliLens passa a comparar meses.** Serviria a outros painéis, mas levaria as regras de pavimento
 (RN-17, RN-23) para uma ferramenta genérica. Descartada.
 
-**Gravar os resultados numa tabela.** A resposta seria mais rápida, mas a base de origem é somente
-leitura (ADR 0001) e exigiria banco próprio e carga mensal. Descartada enquanto a leitura direta
-responder a tempo.
+**Preparar os resultados no banco, com uma View ou tabela.** É o caminho do app padrão, mas hoje não é
+possível: a base de origem é de outro time e somente leitura (ADR 0001), e o banco próprio do Ilum ainda
+não está pronto. Adiada; ver "Caminho futuro".
 
 **Calcular a cada chamada.** O banco agrega por logradouro e transição, ou por mês e divisão; o domínio
-aplica a regra. Escolhida.
+aplica a regra. Escolhida para a fase de transição.
 
 ## Decisão
+
+Esta é uma decisão de transição, válida até o Ilum ter banco próprio.
 
 Quatro rotas de leitura, com os mesmos filtros das outras: `/streets`, `/division-changes`,
 `/band-changes` e `/alerts`.
@@ -37,7 +39,7 @@ Quatro rotas de leitura, com os mesmos filtros das outras: `/streets`, `/divisio
 - Não há paginação, porque o InteliLens não pagina (ADR 0002). `/streets`, `/band-changes` e `/alerts`
   usam o teto `PAVEMENT_SEGMENTS_MAX_ROWS` e respondem 422 `TOO_MANY_ROWS` acima dele, nunca linhas
   cortadas. `/division-changes` é limitada pelas divisões da cidade.
-- Sem o mês anterior, a variação é nula e a lista de mudanças é vazia, nunca zero.
+- Sem o mês anterior, a variação e os totais são nulos e a lista de mudanças é vazia, nunca zero.
 - Os limites dos alertas são os padrões da RN-23, como constantes do domínio.
 - `/alerts` traz dois dos seis tipos. Os outros quatro dependem de detecções, recapeamentos ou tempo
   percorrido. O schema `vision` é a fonte prevista das detecções, mas esta decisão não o inclui: a API
@@ -50,3 +52,32 @@ Quatro rotas de leitura, com os mesmos filtros das outras: `/streets`, `/divisio
   rotas responderam entre 0,4 e 0,7 s. A base real ainda precisa de medição.
 - Mudar um limite de alerta exige nova versão da API. Se a prefeitura precisar ajustá-los, eles viram
   configuração.
+
+## Caminho futuro: View no banco do Ilum
+
+Esta API é de transição. No app padrão, com o Ilum completo e os bancos separados, a expectativa é que o
+dado já entre no banco do Ilum e uma View o entregue pronto para leitura.
+
+**Por que é melhor.** Com banco próprio, o time pode criar Views e índices. A preparação do dado fica
+perto dele, qualquer consumidor lê o mesmo resultado, e as junções e somas saem da API. Se o
+resultado ficar guardado, também deixam de ser refeitas a cada chamada.
+
+**O que muda aqui.** Só o adapter do Postgres, que passa a ler a View. As rotas e o contrato com o
+InteliLens podem continuar iguais, porque os casos de uso dependem da porta
+`PavementQualityRepository`, e não das tabelas. A suíte de contrato dos adapters confere a troca.
+
+**Quando revisar esta decisão.** Quando as três condições valerem:
+
+1. o banco do Ilum está em uso, separado da base de origem;
+2. a carga mensal de pavimento entra nele;
+3. a View devolve os mesmos números das rotas atuais, para os mesmos meses e filtros.
+
+**O que ainda precisa ser definido**, numa ADR nova que substitua esta:
+
+- o que a View entrega: só as junções e somas, ou também as regras de comparação e alerta (RN-17, RN-23).
+  A regra deve ficar num lugar só;
+- View comum ou materializada: a comum refaz a conta a cada leitura; a materializada guarda o resultado e
+  precisa ser atualizada a cada carga;
+- se o InteliLens continua lendo pela API ou direto da View. Lendo direto, autenticação, validação de
+  filtros e contrato precisam de outro responsável;
+- nome, colunas e dono da View. Nada disso existe ainda, e esta ADR não presume.

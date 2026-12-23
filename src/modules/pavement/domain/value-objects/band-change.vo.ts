@@ -15,16 +15,26 @@ export interface BandChange {
   readonly meters: number;
 }
 
+/** Sem o mes anterior nao ha comparacao: os totais sao nulos, nunca zero. */
 export interface BandChangeSummary {
   /** Extensao com faixa nos dois meses: a base dos percentuais (RF-VG-15). */
-  readonly comparableMeters: number;
-  readonly worsenedMeters: number;
+  readonly comparableMeters: number | null;
+  readonly worsenedMeters: number | null;
   readonly worsenedPct: number | null;
-  readonly improvedMeters: number;
+  readonly improvedMeters: number | null;
   readonly improvedPct: number | null;
   /** Primeiro o que piorou; em cada sentido, da maior extensao para a menor. */
   readonly changes: readonly BandChange[];
 }
+
+export const NO_COMPARISON: BandChangeSummary = {
+  comparableMeters: null,
+  worsenedMeters: null,
+  worsenedPct: null,
+  improvedMeters: null,
+  improvedPct: null,
+  changes: [],
+};
 
 function directionOf(from: QualityBand, to: QualityBand): ChangeDirection | null {
   const levels = QUALITY_BANDS.indexOf(to) - QUALITY_BANDS.indexOf(from);

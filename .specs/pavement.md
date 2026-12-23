@@ -135,7 +135,7 @@ antes como recortar o município (os dados são recortados por contrato) e o ace
 | existe "Av. Mal. Floriano Peixoto" | peço os logradouros com `search=floriano` | ela aparece, com a posição do recorte inteiro |
 | 200 m foram de Bom para Ruim e 100 m, de Bom para Regular | peço as mudanças de faixa | só os 200 m contam como piora |
 | um segmento não tinha faixa no mês anterior | peço as mudanças de faixa | ele não entra na base nem nas mudanças |
-| não há dados no mês anterior | peço as mudanças de faixa | `previous_month` e percentuais nulos, lista vazia |
+| não há dados no mês anterior | peço as mudanças de faixa | `previous_month`, totais e percentuais nulos, lista vazia |
 | uma divisão foi de 10,0% a 11,0%, 12,0% e 13,0% em 4 meses seguidos, com 1 km em cada | peço os alertas | há um alerta de piora contínua, de 3,0 p.p. |
 | a mesma divisão, com 12,0% repetido no último mês | peço os alertas | não há alerta de piora contínua |
 | a soma das cinco faixas | qualquer filtro | é igual à extensão avaliada (RF-COM-01) |

@@ -18,7 +18,8 @@ import {
 export const listBandChangesQuery = z.object(qualityFilterQuery).strict();
 export const toListBandChangesInput = toQualityFilterInput;
 
-const total = (text: string) => z.number().int().describe(`${text}, em metros.`);
+const total = (text: string) =>
+  z.number().int().nullable().describe(`${text}, em metros; nulo sem mês anterior.`);
 const share = (text: string) =>
   z.number().nullable().describe(`${text}, em % da extensão com faixa nos dois meses.`);
 

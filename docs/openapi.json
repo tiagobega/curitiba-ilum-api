@@ -2185,16 +2185,18 @@
                       "type": "string"
                     },
                     "comparable_meters": {
+                      "nullable": true,
+                      "description": "Extensão com faixa nos dois meses, em metros; nulo sem mês anterior.",
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991,
-                      "description": "Extensão com faixa nos dois meses, em metros."
+                      "maximum": 9007199254740991
                     },
                     "worsened_meters": {
+                      "nullable": true,
+                      "description": "Extensão que piorou duas faixas ou mais, em metros; nulo sem mês anterior.",
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991,
-                      "description": "Extensão que piorou duas faixas ou mais, em metros."
+                      "maximum": 9007199254740991
                     },
                     "worsened_share_pct": {
                       "nullable": true,
@@ -2202,10 +2204,11 @@
                       "type": "number"
                     },
                     "improved_meters": {
+                      "nullable": true,
+                      "description": "Extensão que melhorou duas faixas ou mais, em metros; nulo sem mês anterior.",
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991,
-                      "description": "Extensão que melhorou duas faixas ou mais, em metros."
+                      "maximum": 9007199254740991
                     },
                     "improved_share_pct": {
                       "nullable": true,

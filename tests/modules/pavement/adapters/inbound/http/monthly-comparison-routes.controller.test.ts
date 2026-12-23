@@ -112,7 +112,14 @@ describe('pavement.list-band-changes', () => {
     });
     const october = listBandChangesQuery.parse({ month: '2026-10' });
     expect((await listBandChangesController(usecases).handle(request(october))).body).toMatchObject(
-      { previous_month: null, worsened_share_pct: null, data: [] },
+      {
+        previous_month: null,
+        comparable_meters: null,
+        worsened_meters: null,
+        worsened_share_pct: null,
+        improved_meters: null,
+        data: [],
+      },
     );
   });
 });

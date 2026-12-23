@@ -73,6 +73,8 @@ export function roundPct(value: number | null): number | null {
   return value === null ? null : Math.round(value * 10) / 10;
 }
 
-export function roundMeters(value: number): number {
-  return Math.round(value);
+export function roundMeters(value: number): number;
+export function roundMeters(value: number | null): number | null;
+export function roundMeters(value: number | null): number | null {
+  return value === null ? null : Math.round(value);
 }

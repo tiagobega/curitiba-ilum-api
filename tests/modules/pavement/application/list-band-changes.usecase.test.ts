@@ -26,7 +26,13 @@ describe('ListBandChangesUseCase', () => {
 
   it('has nothing to compare when the previous month has no data', async () => {
     const output = await useCase().execute({ month: ReferenceMonth.parse('2026-10'), filter: {} });
-    expect(output).toMatchObject({ previousMonth: null, comparableMeters: 0, changes: [] });
+    expect(output).toMatchObject({
+      previousMonth: null,
+      comparableMeters: null,
+      worsenedMeters: null,
+      improvedMeters: null,
+      changes: [],
+    });
   });
 
   it('refuses an unknown division and a cut above the ceiling', async () => {

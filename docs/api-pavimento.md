@@ -288,6 +288,10 @@ comparava meses e dependia só da faixa passou a vir calculado da API (ADR 0004)
 consulta hoje, e não há campo nem alerta reservado para ele. Antes de ele entrar, é preciso definir como
 recortar o município (os dados são separados por contrato, não por código IBGE) e o acesso às imagens.
 
+**Esta API é de transição.** No app padrão, com o Ilum completo e os bancos separados, a expectativa é que o dado
+entre no banco do Ilum e uma View o entregue pronto. As rotas podem continuar iguais: muda só o adapter que lê o
+banco. As condições para a troca e o que falta definir estão na ADR 0004, em "Caminho futuro".
+
 **As divisões têm outra forma.** O protótipo usa uma hierarquia só (RPA que contém bairros). O banco tem
 dois sistemas independentes, administrativo e regional. O `parent_name` de `/divisions` só liga níveis do
 mesmo sistema. Para saber quais bairros estão numa regional, use os pares que aparecem em `/extents`.
@@ -354,7 +358,7 @@ API que só lê.
 
 | Ponto | Padrão | Nesta API | Situação |
 | --- | --- | --- | --- |
-| Paginação de `/segments`, `/extents`, `/streets`, `/band-changes` e `/alerts` | listagem que cresce é paginada | resposta única, com teto de linhas | desvio registrado (ADRs 0002 e 0003; a 0004 está proposta): o InteliLens não pagina |
+| Paginação de `/segments`, `/extents`, `/streets`, `/band-changes` e `/alerts` | listagem que cresce é paginada | resposta única, com teto de linhas | desvio registrado (ADRs 0002, 0003 e 0004): o InteliLens não pagina |
 | `/months` e `/divisions` sem página | dispensada quando o tamanho é naturalmente limitado | justificado na descrição da rota | dentro do padrão |
 | Banco inacessível | `DependencyUnavailableError`, 503 | 500 `INTERNAL_ERROR` | o adapter não traduz o erro do driver |
 | `docs/domain.md` | linguagem e regras do negócio | seções ainda com o texto do template | a preencher; o conteúdo está na spec |

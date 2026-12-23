@@ -2,6 +2,7 @@ import type { Clock } from '../../../core/contracts/clock.js';
 import { TooManyStreetRowsError } from '../domain/errors/pavement.errors.js';
 import type { PavementQualityRepository } from '../domain/ports/pavement-quality.repository.js';
 import {
+  NO_COMPARISON,
   summarizeBandChanges,
   type BandChangeSummary,
 } from '../domain/value-objects/band-change.vo.js';
@@ -39,7 +40,7 @@ export class ListBandChangesUseCase {
       regional,
       now: this.clock.now(),
     });
-    if (previousMonth === null) return { month, previousMonth, ...summarizeBandChanges([]) };
+    if (previousMonth === null) return { month, previousMonth, ...NO_COMPARISON };
     const rows = await this.repository.measureStreetTransitions(
       month,
       previousMonth,
