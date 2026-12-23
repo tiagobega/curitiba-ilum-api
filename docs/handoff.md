@@ -6,7 +6,7 @@ montar os widgets e criar o botão de atualizar.
 
 | Item | Valor |
 | --- | --- |
-| Branch | `claude/bold-lovelace-cir3sw`, criada de `feat/pavement-fase-1` (a branch padrão) |
+| Branch | `feat/pavement-resumo-mensal`, criada de `feat/pavement-fase-1` (a branch padrão) |
 | Pull request | nenhuma aberta para esta branch |
 | Verificação | `pnpm quality`: 242 testes. Integração com Postgres: 39 testes. Rodados em Node 22; o projeto pede o 24 |
 | Diagramas | [Figma](https://www.figma.com/design/krpuhr4N8LtjSApnbKd3J3) |

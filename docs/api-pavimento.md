@@ -7,7 +7,7 @@ Este documento tem duas partes:
 
 | Referência | Valor |
 | --- | --- |
-| API | `curitiba-ilum-api`, branch `claude/bold-lovelace-cir3sw`, criada a partir de `feat/pavement-fase-1` (`d58219a`) |
+| API | `curitiba-ilum-api`, branch `feat/pavement-resumo-mensal`, criada a partir de `feat/pavement-fase-1` (`d58219a`) |
 | Factory | tag `v0.8.0` (a `main` da factory já passou da `v0.12.0`) |
 | Banco | *Dicionário de dados: Qualidade do pavimento (Power BI)*, 11/12/2026 |
 | Objetivo | protótipo `Painel_Pavimento_V2.html` (dados simulados) |
