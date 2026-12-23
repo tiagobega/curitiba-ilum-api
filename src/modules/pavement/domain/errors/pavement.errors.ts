@@ -75,6 +75,15 @@ export class UnknownDivisionError extends ValidationError {
   }
 }
 
+/** Uma atualizacao por vez: a segunda e recusada em vez de esperar (ADR 0006). */
+export class RefreshInProgressError extends ConflictError {
+  override readonly code = 'REFRESH_IN_PROGRESS';
+
+  constructor() {
+    super('A pavement refresh is already in progress.');
+  }
+}
+
 /** A soma gravada nao bate com a da origem: a carga do mes e desfeita (ADR 0005). */
 export class MonthLoadMismatchError extends ConflictError {
   override readonly code = 'MONTH_LOAD_MISMATCH';

@@ -37,6 +37,10 @@ export class PostgresDatabase {
       max: settings.poolMax,
       idleTimeoutMillis: 30_000,
     });
+    // Conexao ociosa cortada pelo servidor: o pool ja a descarta. Sem tratador, o evento derruba o processo.
+    this.pool.on('error', (error) => {
+      this.logger.warn('postgres.idle_connection_lost', { errorName: error.name });
+    });
     this.unitOfWork = { run: (work, options) => this.transaction(work, options) };
   }
 

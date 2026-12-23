@@ -14,9 +14,9 @@ Liste apenas após descoberta com especialistas. Para cada invariável, escreva 
 
 ## Entradas, saídas e integrações
 
-- **Entrada:** a base de qualidade do pavimento, de outro time, somente leitura. Um job traz os meses novos ou
-  alterados para o resumo na base própria (ADRs 0001 e 0005).
-- **Saída:** dez rotas de leitura, consumidas pelo InteliLens. Nenhum evento é publicado.
+- **Entrada:** a base de qualidade do pavimento, de outro time, somente leitura. Quando o
+  usuário pede, os meses novos ou alterados vêm para o resumo na base própria (ADRs 0001, 0005 e 0006).
+- **Saída:** dez rotas de leitura e uma de atualização, consumidas pelo InteliLens. Nenhum evento é publicado.
 
 ## Baseline corporativo
 

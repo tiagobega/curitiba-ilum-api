@@ -140,13 +140,14 @@ CROSS JOIN generate_series(1, 10) AS t(trecho);
 -- Uma linha por segmento e mês. A faixa parte de uma base do segmento, piora devagar e, de vez em
 -- quando, melhora (manutenção). A medição é trimestral, em meses diferentes para cada segmento: nos
 -- outros meses a base repete a última (RN-05). `m.measured` é o índice do mês da última medição.
+-- `c.grau` vai de 1 (ótimo) a 5 (péssimo); `cor` é o inverso, como no dicionário: 1 = pior, 5 = melhor.
 -- Cerca de 10% dos segmentos só entram depois de 2025-06, como a cobertura parcial da malha.
 INSERT INTO qualidade_pav.fato_rugosidade
   (ibge_code, extensao, data_filtro, data_iri, osm_name, osm_id, segment_id, cor, cor_texto)
 SELECT
   4106902, 100, m.month, (m.month - make_interval(months => (m.idx - q.measured)))::date,
-  s.name, s.osm_id, g.seg, c.cor,
-  (ARRAY['Ótimo', 'Bom', 'Regular', 'Ruim', 'Péssimo'])[c.cor]
+  s.name, s.osm_id, g.seg, (6 - c.grau)::smallint,
+  (ARRAY['Ótimo', 'Bom', 'Regular', 'Ruim', 'Péssimo'])[c.grau]
 FROM dev_streets s
 CROSS JOIN LATERAL generate_series(1, s.segments) AS g(seg)
 CROSS JOIN LATERAL (
@@ -161,7 +162,7 @@ CROSS JOIN LATERAL (
     1 + abs(hashtext(s.osm_id || '-' || g.seg)) % 3
       + (q.measured + abs(hashtext(s.name)) % 12) / 16
       - CASE WHEN abs(hashtext(s.osm_id || '-' || g.seg || '-' || q.measured)) % 7 = 0 THEN 2 ELSE 0 END
-  ))::smallint AS cor
+  )) AS grau
 ) AS c
 WHERE abs(hashtext('cobertura-' || s.osm_id || '-' || g.seg)) % 10 <> 0 OR m.idx >= 6;
 

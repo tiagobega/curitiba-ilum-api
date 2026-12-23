@@ -66,7 +66,7 @@ const schema = z.object({
       (url) => !READ_ONLY_URL.test(url),
       'DATABASE_URL e a base propria, com escrita. A base de origem vai em SOURCE_DATABASE_URL.',
     ),
-  // A base de origem do pavimento, de outro time. So o job a usa. A URL precisa abrir a sessao em modo
+  // A base de origem do pavimento, de outro time. So a atualizacao a usa. A URL precisa abrir a sessao em modo
   // leitura, para que um erro de codigo nao consiga gravar la (ADR 0001).
   SOURCE_DATABASE_URL: z
     .string()

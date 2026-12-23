@@ -1,3 +1,5 @@
+import { MemoryLock } from '../../../../../../src/infrastructure/memory/memory-lock.js';
+import { refreshSummaryController } from '../../../../../../src/modules/pavement/adapters/inbound/http/refresh-summary/refresh-summary.controller.js';
 import { PavementSourceRepositoryMemory } from '../../../../../../src/modules/pavement/adapters/outbound/memory/pavement-source.repository.memory.js';
 import { PavementSummaryRepositoryMemory } from '../../../../../../src/modules/pavement/adapters/outbound/memory/pavement-summary.repository.memory.js';
 import {
@@ -21,6 +23,7 @@ const usecasesOf = (data: MemoryPavementData) =>
     pavementSourceRepository: new PavementSourceRepositoryMemory(data),
     pavementSummaryRepository: new PavementSummaryRepositoryMemory(),
     unitOfWork: { run: (work) => work() },
+    lock: new MemoryLock(),
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     clock: { now: () => new Date('2026-12-21T12:00:00-03:00') },
     maxSegmentPieces: 100,
@@ -176,6 +179,25 @@ describe('pavement.list-alerts', () => {
     const byLevel = listAlertsQuery.parse({ division_system: 'administrative', division_level: 1 });
     expect((await listAlertsController(usecases).handle(request(byLevel))).body).toEqual({
       data: [],
+    });
+  });
+});
+
+describe('pavement.refresh-summary', () => {
+  it('answers what came in and, asked again, that nothing changed', async () => {
+    const route = refreshSummaryController(usecasesOf(fixtureMemoryData()));
+    expect(await route.handle(request(undefined))).toEqual({
+      status: 200,
+      body: {
+        loaded_months: ['2026-11', '2026-10', '2026-08'],
+        empty_months: [],
+        unchanged_months: 0,
+      },
+    });
+    expect((await route.handle(request(undefined))).body).toEqual({
+      loaded_months: [],
+      empty_months: [],
+      unchanged_months: 3,
     });
   });
 });

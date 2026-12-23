@@ -1,3 +1,5 @@
+import { DependencyUnavailableError } from '../../../../../src/core/errors/application-error.js';
+import { MemoryLock } from '../../../../../src/infrastructure/memory/memory-lock.js';
 import { readFile } from 'node:fs/promises';
 import type { Logger } from '../../../../../src/core/contracts/logger.js';
 import { PostgresDatabase } from '../../../../../src/infrastructure/persistence/postgres/connection.js';
@@ -20,7 +22,7 @@ const enabled = process.env.RUN_POSTGRES_INTEGRATION === '1';
 const CITY = '4106902';
 const OTHER_CITY = '3550308';
 const logger: Logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-const COR = { excellent: 1, good: 2, fair: 3, poor: 4, very_poor: 5 } as const;
+const COR = { excellent: 5, good: 4, fair: 3, poor: 2, very_poor: 1 } as const;
 
 const SCHEMA = `
   DROP SCHEMA IF EXISTS qualidade_pav CASCADE;
@@ -137,6 +139,7 @@ function refresh(db: PostgresDatabase): RefreshSummaryUseCase {
     new PavementSourceRepositoryPostgres(() => db, CITY),
     new PavementSummaryRepositoryPostgres(db, CITY),
     db.unitOfWork,
+    new MemoryLock(),
   );
 }
 
@@ -180,12 +183,46 @@ describe.skipIf(!enabled)('refresh against Postgres', () => {
     expect((await refresh(db).execute()).loaded).toHaveLength(3);
   });
 
+  it('answers unavailable when the source is down and keeps the loaded months', async () => {
+    const { db, summary, quality } = await repositories();
+    const down = new PostgresDatabase(
+      { connectionString: 'postgres://nobody@127.0.0.1:1/none', poolMax: 1 },
+      logger,
+    );
+    const source = new PavementSourceRepositoryPostgres(() => down, CITY);
+    await expect(
+      new RefreshSummaryUseCase(source, summary, db.unitOfWork, new MemoryLock()).execute(),
+    ).rejects.toBeInstanceOf(DependencyUnavailableError);
+    expect(await quality.listReferenceMonths()).toHaveLength(3);
+    await down.close();
+  });
+
+  it('survives an idle connection cut by the server', async () => {
+    const { db } = await repositories();
+    const warn = vi.fn();
+    const other = new PostgresDatabase(
+      { connectionString: process.env.DATABASE_URL ?? '', poolMax: 1 },
+      { ...logger, warn },
+    );
+    const { rows } = await other
+      .standalone()
+      .query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+    await db.standalone().query('SELECT pg_terminate_backend($1)', [rows[0]?.pid]);
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith('postgres.idle_connection_lost', expect.anything());
+    });
+    expect((await other.standalone().query('SELECT 1')).rowCount).toBe(1);
+    await other.close();
+  });
+
   it('undoes the month when the sum does not match', async () => {
     const { db, source, summary, quality } = await repositories();
     vi.spyOn(source, 'measureEvaluatedMeters').mockResolvedValue(1);
     const before = await summary.listLoadedMonths();
     await expect(
-      new RefreshSummaryUseCase(source, summary, db.unitOfWork).execute({ all: true }),
+      new RefreshSummaryUseCase(source, summary, db.unitOfWork, new MemoryLock()).execute({
+        all: true,
+      }),
     ).rejects.toBeInstanceOf(MonthLoadMismatchError);
     expect(await summary.listLoadedMonths()).toHaveLength(before.length);
     expect(await quality.listReferenceMonths()).toHaveLength(3);

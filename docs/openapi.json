@@ -2665,6 +2665,120 @@
           }
         ]
       }
+    },
+    "/v1/pavement/refresh": {
+      "post": {
+        "summary": "Atualiza os dados do painel a partir da base de origem.",
+        "tags": [
+          "pavement"
+        ],
+        "description": "Traz da base de origem só os meses novos ou corrigidos e responde quando termina (ADR 0006). Não recebe corpo. Pode ser repetida: sem novidade na origem, nada é gravado. Se a conexão cair antes da resposta, a atualização continua no servidor.\n\n**Autorização:** qualquer credencial válida.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "loaded_months": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Meses novos ou corrigidos que entraram agora, AAAA-MM, do mais recente ao mais antigo."
+                    },
+                    "empty_months": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Meses que a origem anuncia sem nenhum trecho. O que já estava gravado foi mantido."
+                    },
+                    "unchanged_months": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Quantos meses já estavam em dia."
+                    }
+                  },
+                  "required": [
+                    "loaded_months",
+                    "empty_months",
+                    "unchanged_months"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, expirada ou inválida. Repita só com uma credencial válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Credencial válida, sem permissão para esta rota. Uma nova tentativa não muda o resultado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe uma atualização em andamento, ou a origem mudou durante a leitura de um mês.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido. Repita depois do tempo indicado em Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado no servidor. Repita só se a operação for idempotente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A base de origem não respondeu. O painel continua com os dados da última atualização.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
     }
   }
 }

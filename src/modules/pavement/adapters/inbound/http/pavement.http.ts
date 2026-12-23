@@ -9,6 +9,7 @@ import { listStreetsController } from './list-streets/list-streets.controller.js
 import { listDivisionChangesController } from './list-division-changes/list-division-changes.controller.js';
 import { listBandChangesController } from './list-band-changes/list-band-changes.controller.js';
 import { listAlertsController } from './list-alerts/list-alerts.controller.js';
+import { refreshSummaryController } from './refresh-summary/refresh-summary.controller.js';
 // intelicity:entry-imports
 
 /** As rotas HTTP do modulo, uma por linha (ADR 0016). */
@@ -24,6 +25,7 @@ export function pavementHttp(usecases: PavementUseCases) {
     listDivisionChangesController(usecases),
     listBandChangesController(usecases),
     listAlertsController(usecases),
+    refreshSummaryController(usecases),
     // intelicity:entries
   ];
 }

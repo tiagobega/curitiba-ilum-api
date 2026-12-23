@@ -1,3 +1,5 @@
+import type { QueryResultRow } from 'pg';
+import { DependencyUnavailableError } from '../../../../../core/errors/application-error.js';
 import type { PostgresDatabase } from '../../../../../infrastructure/persistence/postgres/connection.js';
 import type { Division } from '../../../domain/entities/division.entity.js';
 import type { SummaryPiece } from '../../../domain/entities/summary-piece.entity.js';
@@ -8,15 +10,15 @@ import type { DivisionSystem } from '../../../domain/value-objects/quality-filte
 import { ReferenceMonth } from '../../../domain/value-objects/reference-month.vo.js';
 
 /**
- * A escala de `cor` na origem, conferida em `cor_texto`: 1 = Otimo ... 5 = Pessimo. O dicionario de
- * dados diz o contrario; a compatibilizacao com o dominio mora so aqui (spec, "Faixas").
+ * A escala de `cor` na origem, como o dicionario de dados define: 1 = pior ... 5 = melhor. A
+ * compatibilizacao com o dominio mora so aqui (spec, "Faixas").
  */
 const BAND_BY_COR: Readonly<Record<number, QualityBand>> = {
-  1: 'excellent',
-  2: 'good',
+  1: 'very_poor',
+  2: 'poor',
   3: 'fair',
-  4: 'poor',
-  5: 'very_poor',
+  4: 'good',
+  5: 'excellent',
 };
 
 /** Tabela e colunas de cada sistema de divisao. Constantes: nunca vem da entrada. */
@@ -132,7 +134,7 @@ const EVALUATED_METERS_SQL = `
 const nullableNumber = (value: string | number | null) => (value === null ? null : Number(value));
 
 /**
- * Le a base de origem. Recebe a conexao por funcao porque so a carga a usa: a API sobe sem ela.
+ * Le a base de origem. Recebe a conexao por funcao porque so a atualizacao a usa: a API sobe sem ela.
  */
 export class PavementSourceRepositoryPostgres implements PavementSourceRepository {
   constructor(
@@ -141,12 +143,10 @@ export class PavementSourceRepositoryPostgres implements PavementSourceRepositor
   ) {}
 
   async listMonthVersions(): Promise<readonly MonthVersion[]> {
-    const { rows } = await this.database()
-      .executor()
-      .query<{ month: string; fingerprint: string }>(MONTH_VERSIONS_SQL, [
-        this.ibgeCode,
-        this.ibgeCode,
-      ]);
+    const { rows } = await this.query<{ month: string; fingerprint: string }>(MONTH_VERSIONS_SQL, [
+      this.ibgeCode,
+      this.ibgeCode,
+    ]);
     return rows.map(({ month, fingerprint }) => ({
       month: ReferenceMonth.parse(month),
       fingerprint,
@@ -154,9 +154,7 @@ export class PavementSourceRepositoryPostgres implements PavementSourceRepositor
   }
 
   async listDivisionsInUse(system: DivisionSystem): Promise<readonly Division[]> {
-    const { rows } = await this.database()
-      .executor()
-      .query<DivisionRow>(divisionsInUseSql(system), [this.ibgeCode]);
+    const { rows } = await this.query<DivisionRow>(divisionsInUseSql(system), [this.ibgeCode]);
     return rows.map((row) => ({
       system,
       id: Number(row.id),
@@ -169,9 +167,11 @@ export class PavementSourceRepositoryPostgres implements PavementSourceRepositor
   }
 
   async readMonthPieces(month: ReferenceMonth): Promise<readonly SummaryPiece[]> {
-    const { rows } = await this.database()
-      .executor()
-      .query<PieceRow>(MONTH_PIECES_SQL, [this.ibgeCode, this.ibgeCode, month.firstDay()]);
+    const { rows } = await this.query<PieceRow>(MONTH_PIECES_SQL, [
+      this.ibgeCode,
+      this.ibgeCode,
+      month.firstDay(),
+    ]);
     return rows.flatMap((row) => {
       const band = BAND_BY_COR[row.cor];
       if (band === undefined) return [];
@@ -192,13 +192,23 @@ export class PavementSourceRepositoryPostgres implements PavementSourceRepositor
   }
 
   async measureEvaluatedMeters(month: ReferenceMonth): Promise<number> {
-    const { rows } = await this.database()
-      .executor()
-      .query<{ meters: string | number }>(EVALUATED_METERS_SQL, [
-        this.ibgeCode,
-        this.ibgeCode,
-        month.firstDay(),
-      ]);
+    const { rows } = await this.query<{ meters: string | number }>(EVALUATED_METERS_SQL, [
+      this.ibgeCode,
+      this.ibgeCode,
+      month.firstDay(),
+    ]);
     return Number(rows[0]?.meters ?? 0);
+  }
+
+  /** Falha aqui e da base do outro time: vira indisponibilidade, e o resumo gravado continua valendo. */
+  private async query<Row extends QueryResultRow>(sql: string, values: unknown[]) {
+    try {
+      return await this.database().executor().query<Row>(sql, values);
+    } catch (error) {
+      if (error instanceof DependencyUnavailableError) throw error;
+      throw new DependencyUnavailableError('The pavement source database did not answer.', {
+        cause: error,
+      });
+    }
   }
 }

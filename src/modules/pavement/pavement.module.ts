@@ -1,4 +1,5 @@
 import type { Clock } from '../../core/contracts/clock.js';
+import type { Lock } from '../../core/contracts/lock.js';
 import type { Logger } from '../../core/contracts/logger.js';
 import type { UnitOfWork } from '../../core/contracts/unit-of-work.js';
 import { ListDivisionExtentsUseCase } from './application/list-division-extents.usecase.js';
@@ -29,6 +30,7 @@ export interface PavementDependencies {
   readonly pavementSourceRepository: PavementSourceRepository;
   readonly pavementSummaryRepository: PavementSummaryRepository;
   readonly unitOfWork: UnitOfWork;
+  readonly lock: Lock;
   readonly logger: Logger;
   readonly clock: Clock;
   /** Teto de linhas de uma resposta sem paginacao: segmentos, extensoes e ruas (ADRs 0002 a 0004). */
@@ -71,6 +73,7 @@ function createUseCases(deps: PavementDependencies) {
       deps.pavementSourceRepository,
       deps.pavementSummaryRepository,
       deps.unitOfWork,
+      deps.lock,
     ),
     // intelicity:usecases
   };

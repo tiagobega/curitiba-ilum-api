@@ -13,10 +13,9 @@ docker compose -f docker-compose.yml -f dev/compose.dev.yml --profile deps \
 docker compose -f docker-compose.yml -f dev/compose.dev.yml --profile deps \
   exec -T postgres psql -v ON_ERROR_STOP=1 -q -U postgres -d pavement_source < dev/seed-pavement.sql
 
-# A base própria: cria as tabelas e carrega o resumo (ADR 0005). Repita só a carga depois de mudar o seed.
+# A base própria: cria as tabelas e carrega o resumo (ADR 0005). Depois de mudar o seed, peça a atualização.
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/curitiba_ilum_api pnpm db:migrate
-docker compose -f docker-compose.yml -f dev/compose.dev.yml --profile deps --profile jobs \
-  run --rm job dist/composition/run-job.js pavement.refresh-summary
+curl -X POST -u "$BASIC_AUTH_USERNAME:$BASIC_AUTH_PASSWORD" localhost:3100/v1/pavement/refresh
 ```
 
 A API fica em `http://localhost:3100` (a 3000 é do InteliLens) e a documentação em `/docs`:

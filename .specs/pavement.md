@@ -19,28 +19,32 @@ A **extensão** de um segmento é a soma dos seus trechos de 10 m. Cada trecho p
 administrativa e a uma divisão regional; um segmento que cruza uma fronteira divide a extensão
 entre as divisões, proporcionalmente, e nenhuma extensão é contada duas vezes (RN-09).
 
-### Carga do resumo mensal (ADR 0005)
+### Atualização do resumo mensal (ADRs 0005 e 0006)
 
-O job `pavement.refresh-summary` roda todo dia, às 5h30 de São Paulo (8h30 UTC):
+Acontece quando o usuário pede (`POST /v1/pavement/refresh`), e nunca sozinha. A resposta sai no fim e diz
+quais meses entraram:
 
 - carrega só os meses novos ou alterados na origem; na primeira execução, todos;
 - cada mês entra inteiro ou não entra: a soma gravada tem que bater com a da origem;
-- `--month=AAAA-MM` recarrega um mês e `--all` recarrega todos, mesmo sem mudança;
 - mês que a origem anuncia mas vem sem nenhum trecho não apaga o que já estava gravado, e gera um aviso;
-- duas execuções ao mesmo tempo não acontecem: a segunda termina sem fazer nada.
+- só uma roda por vez: o segundo pedido recebe 409 `REFRESH_IN_PROGRESS`;
+- com a origem fora do ar, a resposta é 503 e os dados já gravados continuam valendo.
+
+Para a primeira carga e para forçar uma recarga há o comando `pavement.refresh-summary`: `--month=AAAA-MM`
+recarrega um mês e `--all`, todos, mesmo sem mudança.
 
 ### Faixas de qualidade (RN-01, RN-03)
 
 | Faixa | Chave na API | `cor` na origem |
 | --- | --- | --- |
-| Ótimo | `excellent` | 1 |
-| Bom | `good` | 2 |
+| Ótimo | `excellent` | 5 |
+| Bom | `good` | 4 |
 | Regular | `fair` | 3 |
-| Ruim | `poor` | 4 |
-| Péssimo | `very_poor` | 5 |
+| Ruim | `poor` | 2 |
+| Péssimo | `very_poor` | 1 |
 
-A escala de `cor` foi conferida nos dados (`cor_texto`); o dicionário diz o contrário (1 = pior), e a
-compatibilização é feita só no adapter que lê a origem. Linha com `cor` fora de 1–5 não entra em nenhum
+A escala de `cor` é a do dicionário de dados: 1 = pior e 5 = melhor. A tradução para a faixa é feita só no
+adapter que lê a origem. Linha com `cor` fora de 1–5 não entra em nenhum
 número. Condição positiva = Ótimo + Bom; condição crítica = Ruim + Péssimo.
 
 ### Mês de referência (RN-04)
@@ -149,10 +153,12 @@ antes como recortar o município (os dados são recortados por contrato) e o ace
 | não há dados no mês anterior | peço as mudanças de faixa | `previous_month`, totais e percentuais nulos, lista vazia |
 | uma divisão foi de 10,0% a 11,0%, 12,0% e 13,0% em 4 meses seguidos, com 1 km em cada | peço os alertas | há um alerta de piora contínua, de 3,0 p.p. |
 | a mesma divisão, com 12,0% repetido no último mês | peço os alertas | não há alerta de piora contínua |
-| 2026-10 foi corrigido na origem depois da carga | o job roda | só 2026-10 é recarregado |
-| nada mudou na origem | o job roda | nenhum mês é gravado |
-| a soma gravada de um mês não bate com a origem | o job roda | a carga do mês é desfeita e o job falha |
-| a origem está fora do ar | peço qualquer rota | a API responde com a última carga |
+| 2026-10 foi corrigido na origem depois da carga | peço a atualização | só 2026-10 é recarregado |
+| nada mudou na origem | peço a atualização | nenhum mês é gravado |
+| a soma gravada de um mês não bate com a origem | peço a atualização | a carga do mês é desfeita e a resposta é 409 `MONTH_LOAD_MISMATCH` |
+| a origem está fora do ar | peço a atualização | erro 503, e as outras rotas seguem com a última carga |
+| já existe uma atualização em andamento | peço outra | erro 409 `REFRESH_IN_PROGRESS` |
+| um segmento com `cor` 1 na origem | peço os segmentos | ele sai como Péssimo |
 | a soma das cinco faixas | qualquer filtro | é igual à extensão avaliada (RF-COM-01) |
 
 ## Invariantes

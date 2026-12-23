@@ -4,8 +4,8 @@ import type { PavementUseCases } from '../../../../pavement.module.js';
 import { refreshSummaryArgs, toRefreshSummaryInput } from './refresh-summary.dto.js';
 
 /**
- * A carga do resumo mensal (ADR 0005). Roda todo dia e so grava o que mudou na origem: o atraso ou a
- * correcao de um mes entra sozinho na execucao seguinte.
+ * A atualizacao pela linha de comando: a primeira carga e a recarga forcada. Sem horario, porque quem
+ * decide atualizar e o usuario, pela rota (ADR 0006).
  */
 export function refreshSummaryJob(
   usecases: Pick<PavementUseCases, 'refreshSummary'>,
@@ -13,7 +13,6 @@ export function refreshSummaryJob(
 ) {
   return defineJob({
     name: 'pavement.refresh-summary',
-    schedule: '30 8 * * *',
     args: refreshSummaryArgs,
     // A primeira carga traz o historico inteiro.
     lockTtlMs: 2 * 60 * 60_000,

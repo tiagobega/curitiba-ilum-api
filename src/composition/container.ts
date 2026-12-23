@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { DependencyUnavailableError } from '../core/errors/application-error.js';
 import type { Clock } from '../core/contracts/clock.js';
 import type { EventBus } from '../core/contracts/event-bus.js';
 import type { IdGenerator } from '../core/contracts/id-generator.js';
@@ -52,12 +53,13 @@ export function createContainer() {
   lifecycle.registerShutdown('postgres', () => database.close());
   const { unitOfWork } = database;
 
-  // A base de origem do pavimento (ADR 0005): so o job a usa, entao a conexao nasce no primeiro uso.
+  // A base de origem do pavimento (ADR 0005): so a atualizacao a usa, entao a conexao nasce no
+  // primeiro pedido.
   let source: PostgresDatabase | undefined;
   const sourceDatabase = (): PostgresDatabase => {
     if (source !== undefined) return source;
     if (environment.SOURCE_DATABASE_URL === undefined) {
-      throw new Error('SOURCE_DATABASE_URL is required to refresh the pavement summary.');
+      throw new DependencyUnavailableError('The pavement source database is not configured.');
     }
     source = new PostgresDatabase(
       { connectionString: environment.SOURCE_DATABASE_URL, poolMax: 2 },

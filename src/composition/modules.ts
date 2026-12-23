@@ -19,7 +19,7 @@ import { createPavement } from '../modules/pavement/pavement.module.js';
 export function createModules(core: Container): readonly ModuleDefinition[] {
   core.logger.debug('modules.creating');
   const pavement = createPavement({
-    // A API le o resumo na base propria; so o job le a origem, que e somente leitura (ADR 0005).
+    // A API le o resumo na base propria; so a atualizacao le a origem, que e somente leitura (ADRs 0005 e 0006).
     pavementQualityRepository: new PavementQualityRepositoryPostgres(
       core.database,
       core.environment.PAVEMENT_IBGE_CODE,
@@ -33,6 +33,7 @@ export function createModules(core: Container): readonly ModuleDefinition[] {
       core.environment.PAVEMENT_IBGE_CODE,
     ),
     unitOfWork: core.unitOfWork,
+    lock: core.lock,
     logger: core.logger,
     clock: core.clock,
     maxSegmentPieces: core.environment.PAVEMENT_SEGMENTS_MAX_ROWS,

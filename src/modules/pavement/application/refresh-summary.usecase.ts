@@ -1,7 +1,9 @@
+import type { Lock } from '../../../core/contracts/lock.js';
 import type { UnitOfWork } from '../../../core/contracts/unit-of-work.js';
 import {
   MonthLoadMismatchError,
   ReferenceMonthNotAvailableError,
+  RefreshInProgressError,
 } from '../domain/errors/pavement.errors.js';
 import type { PavementSourceRepository } from '../domain/ports/pavement-source.repository.js';
 import type { PavementSummaryRepository } from '../domain/ports/pavement-summary.repository.js';
@@ -11,6 +13,10 @@ import {
   type MonthVersion,
 } from '../domain/value-objects/month-version.vo.js';
 import type { ReferenceMonth } from '../domain/value-objects/reference-month.vo.js';
+
+const LOCK_KEY = 'pavement.refresh-summary';
+/** Prazo do lock se o processo morrer no meio. Depois dele, o usuario consegue pedir de novo. */
+const LOCK_TTL_MS = 15 * 60_000;
 
 export interface RefreshSummaryInput {
   /** Um mes, para recarregar mesmo sem mudanca na origem. */
@@ -29,7 +35,8 @@ export interface RefreshSummaryOutput {
 }
 
 /**
- * Traz para a base propria os meses novos ou alterados na origem (ADR 0005). Cada mes e uma transacao:
+ * Traz para a base propria os meses novos ou alterados na origem, quando alguem pede (ADRs 0005 e
+ * 0006). Uma execucao por vez, venha da rota ou do comando. Cada mes e uma transacao:
  * a API ve o mes anterior a carga ou o mes inteiro, nunca metade.
  */
 export class RefreshSummaryUseCase {
@@ -37,9 +44,16 @@ export class RefreshSummaryUseCase {
     private readonly source: PavementSourceRepository,
     private readonly summary: PavementSummaryRepository,
     private readonly unitOfWork: UnitOfWork,
+    private readonly lock: Lock,
   ) {}
 
   async execute(input: RefreshSummaryInput = {}): Promise<RefreshSummaryOutput> {
+    const outcome = await this.lock.runExclusive(LOCK_KEY, LOCK_TTL_MS, () => this.refresh(input));
+    if (!outcome.acquired) throw new RefreshInProgressError();
+    return outcome.value;
+  }
+
+  private async refresh(input: RefreshSummaryInput): Promise<RefreshSummaryOutput> {
     // A impressao digital e lida antes do conteudo: se a origem mudar no meio, a proxima carga refaz.
     const available = await this.source.listMonthVersions();
     const pending = await this.choose(available, input);

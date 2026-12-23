@@ -5,6 +5,7 @@ services:
   api:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/curitiba_ilum_real
+      SOURCE_DATABASE_URL: ${SOURCE_DATABASE_URL:?preencha SOURCE_DATABASE_URL no .env}
   job:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/curitiba_ilum_real

@@ -1,9 +1,11 @@
+import { MemoryLock } from '../../../../src/infrastructure/memory/memory-lock.js';
 import { PavementSourceRepositoryMemory } from '../../../../src/modules/pavement/adapters/outbound/memory/pavement-source.repository.memory.js';
 import { PavementSummaryRepositoryMemory } from '../../../../src/modules/pavement/adapters/outbound/memory/pavement-summary.repository.memory.js';
 import { RefreshSummaryUseCase } from '../../../../src/modules/pavement/application/refresh-summary.usecase.js';
 import {
   MonthLoadMismatchError,
   ReferenceMonthNotAvailableError,
+  RefreshInProgressError,
 } from '../../../../src/modules/pavement/domain/errors/pavement.errors.js';
 import { ReferenceMonth } from '../../../../src/modules/pavement/domain/value-objects/reference-month.vo.js';
 import { fixtureMemoryData } from '../pavement-fixture.js';
@@ -12,7 +14,11 @@ function setup() {
   const source = new PavementSourceRepositoryMemory(fixtureMemoryData());
   const summary = new PavementSummaryRepositoryMemory();
   const unitOfWork = { run: <T>(work: () => Promise<T>) => work() };
-  return { source, summary, useCase: new RefreshSummaryUseCase(source, summary, unitOfWork) };
+  return {
+    source,
+    summary,
+    useCase: new RefreshSummaryUseCase(source, summary, unitOfWork, new MemoryLock()),
+  };
 }
 
 describe('RefreshSummaryUseCase', () => {
@@ -65,6 +71,14 @@ describe('RefreshSummaryUseCase', () => {
     const { source, useCase } = setup();
     vi.spyOn(source, 'measureEvaluatedMeters').mockResolvedValue(9999);
     await expect(useCase.execute()).rejects.toBeInstanceOf(MonthLoadMismatchError);
+  });
+
+  it('refuses a second refresh while one is running, and accepts it afterwards', async () => {
+    const { useCase } = setup();
+    const running = useCase.execute();
+    await expect(useCase.execute()).rejects.toBeInstanceOf(RefreshInProgressError);
+    await running;
+    expect((await useCase.execute()).upToDate).toBe(3);
   });
 
   it('stops between months when interrupted', async () => {

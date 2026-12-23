@@ -18,15 +18,16 @@ números são inventados. A base real não foi acessada para escrever este docum
 
 ## Resumo
 
-- Um job lê quatro tabelas da **base de origem**, sem escrever nela, e grava um resumo na **base própria**.
-- A API lê só esse resumo e responde por dez rotas `GET`, todas em JSON e com Basic Auth.
+- Quando o usuário pede, a API lê quatro tabelas da **base de origem**, sem escrever nela, e grava um resumo na
+  **base própria**.
+- As dez rotas `GET` leem só esse resumo. Todas respondem em JSON e usam Basic Auth.
 - Ela atende a parte de **extensão e faixa de qualidade** do painel, inclusive o que compara meses:
   ranking de ruas, variação por divisão, mudanças de faixa e dois dos seis alertas. Tempo percorrido, detecções,
   recapeamentos, classificação viária e mapa não são entregues.
 - O projeto foi gerado pela factory e segue a estrutura dela. O desvio principal é não paginar
   as rotas de linhas, registrado em ADR.
-- Antes de produção, há três pontos a resolver: a escala de `cor`, a queda do processo quando o banco
-  corta a conexão e os workflows que só disparam na `main`. Estão em [Pendências](#pendências).
+- Antes de produção, há dois pontos a resolver: conferir na base real a escala de `cor` e criar a `main`, sem a qual
+  os workflows não disparam. Estão em [Pendências](#pendências).
 
 ---
 
@@ -36,7 +37,7 @@ números são inventados. A base real não foi acessada para escrever este docum
 
 ## 1. O que ela lê do banco
 
-Só o job de carga lê estas tabelas, que ficam na base de origem:
+Só a atualização lê estas tabelas, que ficam na base de origem:
 
 | Tabela | Colunas usadas | Para quê |
 | --- | --- | --- |
@@ -57,7 +58,7 @@ A geometria existe no banco. É a API que ainda não a entrega (ADR 0002).
 
 | Campo | Leitura da API |
 | --- | --- |
-| `cor` | `1` = Ótimo, `2` = Bom, `3` = Regular, `4` = Ruim, `5` = Péssimo. Fora de 1 a 5, a linha é ignorada. **É o contrário do dicionário**, que diz 1 = pior e 5 = melhor |
+| `cor` | a escala do dicionário: `1` = Péssimo, `2` = Ruim, `3` = Regular, `4` = Bom, `5` = Ótimo. Fora de 1 a 5, a linha é ignorada |
 | `data_filtro` | o mês de referência. As consultas comparam com o **dia 1º** do mês |
 | `data_iri` | a data da medição. Se for anterior ao mês, a linha sai com `repeated: true` |
 | `length` | somado por segmento, dá a extensão. A coluna `extensao` do fato não é usada |
@@ -68,9 +69,9 @@ A API tem uma cidade por instalação, definida em `PAVEMENT_IBGE_CODE` (padrão
 Toda consulta às tabelas de fato e de segmentos filtra por esse código. As consultas são parametrizadas:
 nenhum valor da requisição é concatenado no SQL. São duas etapas, com uma base para cada uma.
 
-### A carga: da origem para a base própria
+### A atualização: da origem para a base própria
 
-O job `pavement.refresh-summary` roda todo dia e só grava quando há novidade (ADR 0005):
+`POST /v1/pavement/refresh` atualiza quando o usuário pede, e só grava se houver novidade (ADRs 0005 e 0006):
 
 1. calcula uma impressão digital de cada mês na origem e compara com a da última carga;
 2. lê os meses novos ou alterados, soma os trechos de 10 m e traduz `cor` em faixa;
@@ -94,7 +95,7 @@ O job `pavement.refresh-summary` roda todo dia e só grava quando há novidade (
 | `measureStreetTransitions` | metros por logradouro, faixa do mês e faixa do mês anterior | `/streets`, `/band-changes` e `/alerts` |
 | `measureDivisionMonths` | metros por mês, divisão de um sistema e faixa | `/division-changes` e `/alerts` |
 
-### A junção da carga, comparada com o SQL do dicionário
+### A junção da atualização, comparada com o SQL do dicionário
 
 | Ponto | Dicionário | API | Motivo |
 | --- | --- | --- | --- |
@@ -122,7 +123,7 @@ medição.
 
 ### A origem é somente leitura
 
-O job só faz `SELECT` na origem. A proteção contra um erro de código tem duas camadas: um usuário só com
+A atualização só faz `SELECT` na origem. A proteção contra um erro de código tem duas camadas: um usuário só com
 `SELECT`, que quem configura o ambiente precisa garantir, e o `default_transaction_read_only=on` da
 `SOURCE_DATABASE_URL`, sem o qual o serviço não sobe. `pnpm db:migrate` roda só na base própria.
 
@@ -145,12 +146,21 @@ Todas começam com `/v1/pavement`.
 | `/band-changes` | logradouro e transição de faixa | o que piorou ou melhorou duas faixas ou mais |
 | `/alerts` | alerta | piora brusca e região em piora contínua |
 
+E uma rota de ação:
+
+| Rota | O que faz | Resposta |
+| --- | --- | --- |
+| `POST /refresh` | traz da origem os meses novos ou corrigidos e responde ao terminar | `loaded_months`, `empty_months` e `unchanged_months` |
+
+Um segundo pedido durante a atualização recebe 409. Com a origem fora do ar, a resposta é 503, e as outras rotas
+seguem com os últimos dados.
+
 Fora do `/v1` há `/health/live`, `/health/ready` (consulta o banco) e `/docs`. O contrato completo, campo a
 campo, está em `docs/openapi.json`.
 
 ### Filtros
 
-Valem em todas as rotas, menos `/months` e `/divisions`.
+Valem em todas as rotas de leitura, menos `/months` e `/divisions`.
 
 | Parâmetro | Valor |
 | --- | --- |
@@ -323,7 +333,7 @@ mesmo sistema. Para saber quais bairros estão numa regional, use os pares que a
 
 # Parte 2: o que veio da backend-factory
 
-![O que a factory gerou, o que o time escreveu e os cinco arquivos do template que mudaram](imagens/pavimento-factory.png)
+![O que a factory gerou, o que o time escreveu e os seis arquivos do template que mudaram](imagens/pavimento-factory.png)
 
 ## 5. Como foi conferido
 
@@ -333,13 +343,14 @@ resultado foi comparado, arquivo por arquivo, com o repositório:
 - **Com o primeiro commit (`1cb80a1`): idêntico.** As únicas diferenças são o caminho de origem no
   `.copier-answers.yml` e três arquivos produzidos depois da geração (`pnpm-lock.yaml` e
   `docs/openapi.*`).
-- **Com a versão atual:** cinco arquivos do template mudaram, todos em pontos previstos:
+- **Com a versão atual:** seis arquivos do template mudaram:
   `src/composition/modules.ts` (registro do módulo), `src/composition/container.ts` (a conexão com a origem),
-  `src/infrastructure/config/environment.ts`, `.env.example` e a migration de exemplo, trocada pela do resumo.
+  `src/infrastructure/config/environment.ts`, `src/infrastructure/persistence/postgres/connection.ts` (a queda por
+  conexão ociosa), `.env.example` e a migration de exemplo, trocada pela do resumo.
   O serviço de job foi adicionado depois, com `intelicity backend add service job`, na mesma `v0.8.0`. O resto é
   conteúdo do time: módulo, testes, spec, ADRs e `dev/`.
 
-Com as rotas novas, `pnpm quality` passou: 240 testes, arquitetura, skills e doutrina. Os 37 testes de
+Com as rotas novas, `pnpm quality` passou: 242 testes, arquitetura, skills e doutrina. Os 39 testes de
 integração com Postgres também passaram. A execução foi em Node 22; o projeto pede Node 24.
 
 ## 6. Escolhas feitas na geração
@@ -364,16 +375,16 @@ integração com Postgres também passaram. A execução foi em Node 22; o proje
 | Autenticação Basic | `src/infrastructure/auth/basic/` | credencial única, por variável de ambiente |
 | Borda HTTP | `src/apps/api/app.ts` | helmet, CORS fechado por padrão, limite por IP e tamanho do corpo |
 | Validação e OpenAPI | Zod, `/docs`, `docs/openapi.json` | o InteliLens importa esse contrato como conector |
-| Erros por categoria | `src/core/errors/` | oito erros do módulo estendem as categorias do core |
-| Conexão Postgres | `PostgresDatabase` | uma para a base própria e outra para a origem, usada só pelo job |
-| Job, lock e unidade de trabalho | `src/apps/job/`, `platform_locks`, `UnitOfWork` | a carga mensal roda uma por vez, e cada mês é uma transação |
+| Erros por categoria | `src/core/errors/` | nove erros do módulo estendem as categorias do core |
+| Conexão Postgres | `PostgresDatabase` | uma para a base própria e outra para a origem, usada só pela atualização |
+| Job, lock e unidade de trabalho | `src/apps/job/`, `platform_locks`, `UnitOfWork` | uma atualização por vez, e cada mês é uma transação. O job é o comando da primeira carga |
 | Migrations | `migrations/`, `pnpm db:migrate` | criam o resumo na base própria |
 | Relógio injetado | `Clock` | calcula o mês padrão e permite testar datas |
 | Configuração validada | `environment.ts` | o processo não sobe com variável obrigatória ausente |
 | Logs, correlação e telemetria | `src/infrastructure/observability/` | log JSON com `x-request-id`; a telemetria só envia com um coletor configurado |
 | Teste de contrato | `tests/modules/pavement/adapters/outbound/` | a mesma suíte roda no adapter de memória e no Postgres |
 | Gates e CI | `tools/`, `.github/workflows/` | `pnpm quality` e os workflows gerados |
-| Doutrina, spec, ADRs e skills | `docs/padroes/`, `.specs/`, `docs/adr/`, `.agents/` | cinco ADRs próprias e uma spec do módulo |
+| Doutrina, spec, ADRs e skills | `docs/padroes/`, `.specs/`, `docs/adr/`, `.agents/` | seis ADRs próprias e uma spec do módulo |
 
 **Vieram no template e não são usados pelo módulo:** outbox e eventos (desligados),
 idempotência, cliente HTTP resiliente e o utilitário de paginação.
@@ -400,9 +411,9 @@ e os marcadores são os mesmos que `backend add module`, `http-route`, `port` e 
 
 Em ordem de importância.
 
-1. **Confirmar a escala de `cor` com quem mantém a base.** O dicionário diz 1 = pior e 5 = melhor; a API usa
-   o contrário e a spec afirma que isso foi conferido em `cor_texto`. Se a API estiver errada, todo o painel
-   sai invertido. Se estiver certa, o dicionário precisa de correção. Para conferir:
+1. **Conferir a escala de `cor` na base real.** A API segue o dicionário (1 = pior, 5 = melhor). A versão anterior
+   usava o contrário, e a spec dizia que isso tinha sido conferido em `cor_texto`. Se os dados contrariarem o
+   dicionário, todo o painel sai invertido. O esperado é `cor` 1 com o texto Péssimo:
 
    ```sql
    SELECT cor, cor_texto, COUNT(*)
@@ -412,17 +423,16 @@ Em ordem de importância.
    ORDER BY cor;
    ```
 
-2. **O processo cai quando o banco corta uma conexão ociosa.** Foi reproduzido localmente: ao derrubar o
-   Postgres, a API encerrou em vez de responder erro. O `Pool` do `pg` em
-   `src/infrastructure/persistence/postgres/connection.ts` não tem tratador do evento `error`. O arquivo é
-   igual na `main` da factory, então a correção deve ser feita lá.
+2. **Levar para a factory a correção da conexão ociosa.** O processo caía quando o banco cortava uma conexão parada.
+   Foi corrigido aqui, em `src/infrastructure/persistence/postgres/connection.ts`. Os outros backends têm o
+   mesmo problema, e um update do template pode desfazer a correção.
 3. **O repositório não tem `main`.** A branch padrão é `feat/pavement-fase-1`, mas `deploy-container.yml` e o
    `push` do `quality.yml` só disparam na `main`. Hoje o deploy não roda sozinho, e a qualidade só roda em PR.
-4. **Confirmar que `data_filtro` é sempre dia 1º.** O job só carrega as linhas do dia 1º. Um mês com outra data não
-   é carregado, não aparece em `/months` e gera um aviso no log a cada execução.
-5. **Medir a carga e as rotas de linhas na base real.** Os tempos deste documento são de uma base sintética.
-6. **Publicar a base própria e o job.** Falta definir onde fica o banco, quem agenda o job e trocar as variáveis: a
-   origem sai de `DATABASE_URL` e vai para `SOURCE_DATABASE_URL`. O passo a passo está no `docs/runbook.md`.
+4. **Confirmar que `data_filtro` é sempre dia 1º.** A atualização só carrega as linhas do dia 1º. Um mês com outra data não
+   é carregado, não aparece em `/months` e sai em `empty_months` a cada atualização.
+5. **Medir a atualização e as rotas de linhas na base real.** Os tempos deste documento são de uma base sintética.
+6. **Criar o banco próprio e ligar o botão de atualizar.** As variáveis e a primeira carga estão no
+   `docs/runbook.md`. No InteliLens, falta a ação que chama `POST /v1/pavement/refresh`.
 7. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
    fonte conhecida. Detecções têm uma fonte prevista (`vision`), fora da API por enquanto.
 8. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.

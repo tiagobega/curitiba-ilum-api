@@ -1,6 +1,6 @@
 # ADR 0005: gravar o resumo mensal do pavimento numa base própria
 
-- Status: accepted
+- Status: accepted, com o disparo diário superseded by ADR 0006
 - Data: 2026-12-23
 - Decisores: Tiago Bega
 
