@@ -48,4 +48,9 @@ export type {
   ListAlertsOutput,
   ListAlertsUseCase,
 } from './application/list-alerts.usecase.js';
+export type {
+  RefreshSummaryInput,
+  RefreshSummaryOutput,
+  RefreshSummaryUseCase,
+} from './application/refresh-summary.usecase.js';
 // intelicity:public-api

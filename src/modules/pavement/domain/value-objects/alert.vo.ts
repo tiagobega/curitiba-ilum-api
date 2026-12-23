@@ -1,7 +1,6 @@
 import type { StreetTransition } from '../entities/street-transition.entity.js';
-import { summarizeBandChanges, type BandChange } from './band-change.vo.js';
+import { compareTransitions, summarizeBandChanges, type BandChange } from './band-change.vo.js';
 import type { DivisionTrend } from './division-trend.vo.js';
-import { QUALITY_BANDS } from './quality-band.vo.js';
 
 /**
  * Os alertas da RN-23 que saem so da faixa de qualidade, na ordem da tabela do requisito. Os outros
@@ -46,9 +45,7 @@ export function sharpWorseningAlerts(
       type: 'sharp_worsening' as const,
       street,
       meters: changes.reduce((sum, { meters }) => sum + meters, 0),
-      changes: [...changes].sort(
-        (a, b) => b.meters - a.meters || QUALITY_BANDS.indexOf(b.to) - QUALITY_BANDS.indexOf(a.to),
-      ),
+      changes: [...changes].sort((a, b) => b.meters - a.meters || compareTransitions(a, b)),
     }))
     .sort((a, b) => b.meters - a.meters || (a.street ?? '').localeCompare(b.street ?? '', 'pt-BR'));
 }

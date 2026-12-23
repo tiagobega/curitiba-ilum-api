@@ -18,7 +18,8 @@ números são inventados. A base real não foi acessada para escrever este docum
 
 ## Resumo
 
-- A API **só lê** quatro tabelas e responde por dez rotas `GET`, todas em JSON e com Basic Auth.
+- Um job lê quatro tabelas da **base de origem**, sem escrever nela, e grava um resumo na **base própria**.
+- A API lê só esse resumo e responde por dez rotas `GET`, todas em JSON e com Basic Auth.
 - Ela atende a parte de **extensão e faixa de qualidade** do painel, inclusive o que compara meses:
   ranking de ruas, variação por divisão, mudanças de faixa e dois dos seis alertas. Tempo percorrido, detecções,
   recapeamentos, classificação viária e mapa não são entregues.
@@ -34,6 +35,8 @@ números são inventados. A base real não foi acessada para escrever este docum
 ![Fluxo do dado: quatro tabelas do banco, consulta, regras e entrega na API, dez rotas e o painel no InteliLens](imagens/pavimento-fluxo.png)
 
 ## 1. O que ela lê do banco
+
+Só o job de carga lê estas tabelas, que ficam na base de origem:
 
 | Tabela | Colunas usadas | Para quê |
 | --- | --- | --- |
@@ -63,20 +66,35 @@ A geometria existe no banco. É a API que ainda não a entrega (ADR 0002).
 
 A API tem uma cidade por instalação, definida em `PAVEMENT_IBGE_CODE` (padrão `4106902`, Curitiba).
 Toda consulta às tabelas de fato e de segmentos filtra por esse código. As consultas são parametrizadas:
-nenhum valor da requisição é concatenado no SQL. Elas estão todas em
-`src/modules/pavement/adapters/outbound/postgres/pavement-quality.repository.postgres.ts`.
+nenhum valor da requisição é concatenado no SQL. São duas etapas, com uma base para cada uma.
+
+### A carga: da origem para a base própria
+
+O job `pavement.refresh-summary` roda todo dia e só grava quando há novidade (ADR 0005):
+
+1. calcula uma impressão digital de cada mês na origem e compara com a da última carga;
+2. lê os meses novos ou alterados, soma os trechos de 10 m e traduz `cor` em faixa;
+3. grava o mês inteiro numa transação e confere se a soma de metros bate com a da origem. Se não bater, desfaz.
+
+| Tabela da base própria | Uma linha por | Guarda |
+| --- | --- | --- |
+| `pavement_piece` | mês, segmento e par de divisões | faixa, metros, logradouro, extensão do logradouro e data da medição |
+| `pavement_division` | divisão usada pela cidade | nome, nível e divisão acima |
+| `pavement_month` | mês carregado | impressão digital da origem, metros avaliados e data da carga |
+
+### A leitura: da base própria para as rotas
 
 | Consulta | O que faz | Usada por |
 | --- | --- | --- |
-| `listReferenceMonths` | meses distintos de `data_filtro` | todas as rotas, menos `/divisions` |
-| `listDivisionsInUse` | divisões presentes nos segmentos da cidade, subindo até as ancestrais (`WITH RECURSIVE`) | `/divisions` e qualquer rota com filtro de divisão |
+| `listReferenceMonths` | meses carregados | todas as rotas, menos `/divisions` |
+| `listDivisionsInUse` | divisões da cidade, com as ancestrais | `/divisions` e qualquer rota com filtro de divisão |
 | `measureBandExtents` | metros por faixa num mês | `/bands` e `/indicators`, uma vez para o mês e outra para o anterior |
 | `listSegmentPieces` | uma linha por segmento e par de divisões, num mês | `/segments` |
 | `listDivisionExtents` | metros por mês, par de divisões e faixa | `/extents` |
 | `measureStreetTransitions` | metros por logradouro, faixa do mês e faixa do mês anterior | `/streets`, `/band-changes` e `/alerts` |
 | `measureDivisionMonths` | metros por mês, divisão de um sistema e faixa | `/division-changes` e `/alerts` |
 
-### A junção, comparada com o SQL do dicionário
+### A junção da carga, comparada com o SQL do dicionário
 
 | Ponto | Dicionário | API | Motivo |
 | --- | --- | --- | --- |
@@ -89,18 +107,24 @@ com 60 m num bairro e 40 m em outro vira duas linhas, de 60 e 40. Assim, nada é
 
 ![Um segmento de 100 m com seis trechos no bairro A e quatro no bairro B vira duas linhas, de 60 m e 40 m](imagens/pavimento-trechos.png)
 
-**Desempenho.** `/segments` e `/extents` somam os trechos antes de juntar com o fato, para não refazer a
-soma a cada mês. A extensão do logradouro usa uma janela (`SUM ... OVER`): segundo o comentário no
-código, a versão por junção passava de 55 s na base real.
+**Desempenho.** Medido numa base **sintética** de 60 mil segmentos por mês e 23 meses. "Antes" é a leitura
+direta da origem a cada chamada:
 
-As quatro rotas novas foram medidas numa base **sintética** de 60 mil segmentos por mês e 23 meses: entre 0,4
-e 0,7 s por chamada, contra 1,7 s de `/extents`. A base real ainda precisa de medição.
+| Medida | Antes | Com o resumo |
+| --- | --- | --- |
+| `/indicators`, `/bands` e `/division-changes` | 310 a 560 ms | 17 a 24 ms |
+| `/streets`, `/band-changes` e `/alerts` | 490 a 850 ms | 105 a 345 ms |
+| `/segments` (60 mil linhas) | 1,0 s | 0,5 s |
+| `/extents` (23 meses) | 1,7 s | 0,1 a 0,9 s |
 
-### Somente leitura
+A primeira carga dos 23 meses levou 23 s; a execução sem novidade, menos de 2 s. A base real ainda precisa de
+medição.
 
-Nenhuma consulta escreve. A proteção contra um erro de código fica **fora** dele: o
-`default_transaction_read_only=on` da `DATABASE_URL` e um usuário só com `SELECT`. Quem configurar o
-ambiente precisa garantir os dois. `pnpm db:migrate` nunca deve rodar contra essa base.
+### A origem é somente leitura
+
+O job só faz `SELECT` na origem. A proteção contra um erro de código tem duas camadas: um usuário só com
+`SELECT`, que quem configura o ambiente precisa garantir, e o `default_transaction_read_only=on` da
+`SOURCE_DATABASE_URL`, sem o qual o serviço não sobe. `pnpm db:migrate` roda só na base própria.
 
 ## 3. Como ela entrega
 
@@ -288,9 +312,8 @@ comparava meses e dependia só da faixa passou a vir calculado da API (ADR 0004)
 consulta hoje, e não há campo nem alerta reservado para ele. Antes de ele entrar, é preciso definir como
 recortar o município (os dados são separados por contrato, não por código IBGE) e o acesso às imagens.
 
-**Esta API é de transição.** No app padrão, cada cidade terá o próprio banco. Como a qualidade do pavimento é
-apurada uma vez por mês, a carga mensal calcula e grava uma tabela de resumo, e a API só lê. As rotas podem
-continuar iguais: muda só o adapter que lê o banco. As condições para a troca e o que falta definir estão na ADR 0004, em "Caminho futuro".
+**Esta API já segue o formato do app padrão.** Cada cidade terá o próprio banco, e esta API já grava o resumo mensal
+numa base própria (ADR 0005). Se a origem cair, o painel continua com a última carga.
 
 **As divisões têm outra forma.** O protótipo usa uma hierarquia só (RPA que contém bairros). O banco tem
 dois sistemas independentes, administrativo e regional. O `parent_name` de `/divisions` só liga níveis do
@@ -300,7 +323,7 @@ mesmo sistema. Para saber quais bairros estão numa regional, use os pares que a
 
 # Parte 2: o que veio da backend-factory
 
-![O que a factory gerou, o que o time escreveu e os três arquivos do template que mudaram](imagens/pavimento-factory.png)
+![O que a factory gerou, o que o time escreveu e os cinco arquivos do template que mudaram](imagens/pavimento-factory.png)
 
 ## 5. Como foi conferido
 
@@ -310,11 +333,13 @@ resultado foi comparado, arquivo por arquivo, com o repositório:
 - **Com o primeiro commit (`1cb80a1`): idêntico.** As únicas diferenças são o caminho de origem no
   `.copier-answers.yml` e três arquivos produzidos depois da geração (`pnpm-lock.yaml` e
   `docs/openapi.*`).
-- **Com a versão atual: só três arquivos do template mudaram**, todos em pontos previstos:
-  `src/composition/modules.ts` (registro do módulo), `src/infrastructure/config/environment.ts` e
-  `.env.example` (variáveis novas). O resto é conteúdo do time: módulo, testes, spec, ADRs e `dev/`.
+- **Com a versão atual:** cinco arquivos do template mudaram, todos em pontos previstos:
+  `src/composition/modules.ts` (registro do módulo), `src/composition/container.ts` (a conexão com a origem),
+  `src/infrastructure/config/environment.ts`, `.env.example` e a migration de exemplo, trocada pela do resumo.
+  O serviço de job foi adicionado depois, com `intelicity backend add service job`, na mesma `v0.8.0`. O resto é
+  conteúdo do time: módulo, testes, spec, ADRs e `dev/`.
 
-Com as rotas novas, `pnpm quality` passou: 216 testes, arquitetura, skills e doutrina. Os 30 testes de
+Com as rotas novas, `pnpm quality` passou: 240 testes, arquitetura, skills e doutrina. Os 37 testes de
 integração com Postgres também passaram. A execução foi em Node 22; o projeto pede Node 24.
 
 ## 6. Escolhas feitas na geração
@@ -322,11 +347,11 @@ integração com Postgres também passaram. A execução foi em Node 22; o proje
 | Recurso | Escolha |
 | --- | --- |
 | Linguagem | Node com TypeScript |
-| Serviço | API HTTP, com deploy em container |
+| Serviço | API HTTP e, depois, job, com deploy em container |
 | Persistência | Postgres |
 | Autenticação | Basic |
 | Incluídos | Docker, OpenTelemetry, Dependabot, SBOM, padrão de commits, smoke de performance e pacote de auditoria de segurança |
-| Não escolhidos | worker, job, webhook, WebSocket, Lambda, mensageria, SOAP, vision e observabilidade da stack |
+| Não escolhidos | worker, webhook, WebSocket, Lambda, mensageria, SOAP, vision e observabilidade da stack |
 
 ## 7. Recursos em uso
 
@@ -339,18 +364,19 @@ integração com Postgres também passaram. A execução foi em Node 22; o proje
 | Autenticação Basic | `src/infrastructure/auth/basic/` | credencial única, por variável de ambiente |
 | Borda HTTP | `src/apps/api/app.ts` | helmet, CORS fechado por padrão, limite por IP e tamanho do corpo |
 | Validação e OpenAPI | Zod, `/docs`, `docs/openapi.json` | o InteliLens importa esse contrato como conector |
-| Erros por categoria | `src/core/errors/` | sete erros do módulo estendem `NotFoundError` ou `ValidationError` |
-| Conexão Postgres | `PostgresDatabase` | pool, encerramento e verificação de prontidão |
+| Erros por categoria | `src/core/errors/` | oito erros do módulo estendem as categorias do core |
+| Conexão Postgres | `PostgresDatabase` | uma para a base própria e outra para a origem, usada só pelo job |
+| Job, lock e unidade de trabalho | `src/apps/job/`, `platform_locks`, `UnitOfWork` | a carga mensal roda uma por vez, e cada mês é uma transação |
+| Migrations | `migrations/`, `pnpm db:migrate` | criam o resumo na base própria |
 | Relógio injetado | `Clock` | calcula o mês padrão e permite testar datas |
 | Configuração validada | `environment.ts` | o processo não sobe com variável obrigatória ausente |
 | Logs, correlação e telemetria | `src/infrastructure/observability/` | log JSON com `x-request-id`; a telemetria só envia com um coletor configurado |
 | Teste de contrato | `tests/modules/pavement/adapters/outbound/` | a mesma suíte roda no adapter de memória e no Postgres |
 | Gates e CI | `tools/`, `.github/workflows/` | `pnpm quality` e os workflows gerados |
-| Doutrina, spec, ADRs e skills | `docs/padroes/`, `.specs/`, `docs/adr/`, `.agents/` | quatro ADRs próprias e uma spec do módulo |
+| Doutrina, spec, ADRs e skills | `docs/padroes/`, `.specs/`, `docs/adr/`, `.agents/` | cinco ADRs próprias e uma spec do módulo |
 
-**Vieram no template e não são usados pelo módulo:** outbox e eventos (desligados), unidade de trabalho,
-idempotência, lock, migrations, cliente HTTP resiliente e o utilitário de paginação. É o esperado para uma
-API que só lê.
+**Vieram no template e não são usados pelo módulo:** outbox e eventos (desligados),
+idempotência, cliente HTTP resiliente e o utilitário de paginação.
 
 ## 8. Está padronizada?
 
@@ -362,7 +388,7 @@ API que só lê.
 | `/months` e `/divisions` sem página | dispensada quando o tamanho é naturalmente limitado | justificado na descrição da rota | dentro do padrão |
 | Banco inacessível | `DependencyUnavailableError`, 503 | 500 `INTERNAL_ERROR` | o adapter não traduz o erro do driver |
 | `docs/domain.md` | linguagem e regras do negócio | seções ainda com o texto do template | a preencher; o conteúdo está na spec |
-| `docs/runbook.md` e `performance/smoke.js` | adaptados ao serviço | texto do template; o smoke só chama `/health/live` | a completar |
+| `performance/smoke.js` | adaptado ao serviço | o smoke só chama `/health/live` | a completar |
 | Versão da factory | atualizar com `intelicity backend update` | `v0.8.0`, com a `v0.12.0` já publicada | a atualizar |
 
 O histórico do Git não mostra quais comandos da CLI foram usados para criar o módulo. A estrutura, os nomes
@@ -392,9 +418,11 @@ Em ordem de importância.
    igual na `main` da factory, então a correção deve ser feita lá.
 3. **O repositório não tem `main`.** A branch padrão é `feat/pavement-fase-1`, mas `deploy-container.yml` e o
    `push` do `quality.yml` só disparam na `main`. Hoje o deploy não roda sozinho, e a qualidade só roda em PR.
-4. **Confirmar que `data_filtro` é sempre dia 1º.** Se houver outra data, o mês aparece em `/months`, mas as
-   outras rotas voltam vazias ou zeradas.
-5. **Medir as rotas de linhas na base real** e decidir sobre cache. As ADRs já pedem essa medição.
-6. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
+4. **Confirmar que `data_filtro` é sempre dia 1º.** O job só carrega as linhas do dia 1º. Um mês com outra data não
+   é carregado, não aparece em `/months` e gera um aviso no log a cada execução.
+5. **Medir a carga e as rotas de linhas na base real.** Os tempos deste documento são de uma base sintética.
+6. **Publicar a base própria e o job.** Falta definir onde fica o banco, quem agenda o job e trocar as variáveis: a
+   origem sai de `DATABASE_URL` e vai para `SOURCE_DATABASE_URL`. O passo a passo está no `docs/runbook.md`.
+7. **Definir a origem do que falta no painel**: tempo percorrido, recapeamentos e classificação viária não têm
    fonte conhecida. Detecções têm uma fonte prevista (`vision`), fora da API por enquanto.
-7. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.
+8. **Mapa:** a geometria está no banco. Falta confirmar o SRID e o formato que o InteliLens consome.

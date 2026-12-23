@@ -1,6 +1,6 @@
 # ADR 0001: ler a base de qualidade do pavimento sem escrever nela
 
-- Status: accepted
+- Status: accepted, parcialmente superseded by ADR 0005 (a origem continua somente leitura)
 - Data: 2026-12-21
 - Decisores: Tiago Bega
 

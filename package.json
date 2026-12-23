@@ -13,6 +13,8 @@
     "dev": "tsx watch src/composition/run-api.ts",
     "start": "pnpm start:api",
     "start:api": "node --enable-source-maps --import ./dist/telemetry.js dist/composition/run-api.js",
+    "start:job": "node --enable-source-maps --import ./dist/telemetry.js dist/composition/run-job.js",
+    "list:jobs": "node dist/composition/run-job.js --list",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings 0",

@@ -19,6 +19,11 @@ units:
 
 
 
+  job:
+    type: scheduled-job
+    command: pnpm start:job
+    deploy: container
+
 
 capabilities:
   webhook: false

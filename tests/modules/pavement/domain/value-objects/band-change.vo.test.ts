@@ -38,6 +38,18 @@ describe('summarizeBandChanges', () => {
     });
   });
 
+  it('orders ties the same way whatever the order of the rows', () => {
+    const rows = [
+      row('A', 'excellent', 'poor', 100),
+      row('A', 'good', 'poor', 100),
+      row('A', 'fair', 'very_poor', 100),
+    ];
+    const order = (list: typeof rows) =>
+      summarizeBandChanges(list).changes.map(({ from, to }) => `${from}>${to}`);
+    expect(order(rows)).toEqual(['fair>very_poor', 'excellent>poor', 'good>poor']);
+    expect(order([...rows].reverse())).toEqual(order(rows));
+  });
+
   it('has no percentage without anything to compare', () => {
     expect(summarizeBandChanges([row('E', null, 'poor', 10)])).toMatchObject({
       comparableMeters: 0,

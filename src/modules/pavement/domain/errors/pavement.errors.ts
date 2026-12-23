@@ -1,4 +1,8 @@
-import { NotFoundError, ValidationError } from '../../../../core/errors/application-error.js';
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../../../../core/errors/application-error.js';
 import type { DivisionSystem } from '../value-objects/quality-filter.vo.js';
 import type { ReferenceMonth } from '../value-objects/reference-month.vo.js';
 
@@ -68,5 +72,16 @@ export class UnknownDivisionError extends ValidationError {
 
   constructor(system: DivisionSystem, name: string) {
     super(`No ${system} division named "${name}" in this city.`);
+  }
+}
+
+/** A soma gravada nao bate com a da origem: a carga do mes e desfeita (ADR 0005). */
+export class MonthLoadMismatchError extends ConflictError {
+  override readonly code = 'MONTH_LOAD_MISMATCH';
+
+  constructor(month: ReferenceMonth, sourceMeters: number, loadedMeters: number) {
+    super(
+      `Month ${month.toString()} has ${String(sourceMeters)} m in the source and ${String(loadedMeters)} m in the summary.`,
+    );
   }
 }

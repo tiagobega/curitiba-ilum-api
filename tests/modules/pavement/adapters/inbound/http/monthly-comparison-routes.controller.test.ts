@@ -1,3 +1,5 @@
+import { PavementSourceRepositoryMemory } from '../../../../../../src/modules/pavement/adapters/outbound/memory/pavement-source.repository.memory.js';
+import { PavementSummaryRepositoryMemory } from '../../../../../../src/modules/pavement/adapters/outbound/memory/pavement-summary.repository.memory.js';
 import {
   PavementQualityRepositoryMemory,
   type MemoryPavementData,
@@ -16,6 +18,10 @@ import { fixtureMemoryData } from '../../../pavement-fixture.js';
 const usecasesOf = (data: MemoryPavementData) =>
   createPavement({
     pavementQualityRepository: new PavementQualityRepositoryMemory(data),
+    pavementSourceRepository: new PavementSourceRepositoryMemory(data),
+    pavementSummaryRepository: new PavementSummaryRepositoryMemory(),
+    unitOfWork: { run: (work) => work() },
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     clock: { now: () => new Date('2026-12-21T12:00:00-03:00') },
     maxSegmentPieces: 100,
   }).usecases;

@@ -1,6 +1,11 @@
-# API local lendo o banco REAL (SOURCE_DATABASE_URL do .env, somente leitura; exige a rede da Intelicity).
-# Some por último aos outros arquivos; sem ele, a API volta para a base sintética.
+# Carga a partir do banco REAL (SOURCE_DATABASE_URL do .env, somente leitura; exige a rede da Intelicity).
+# Some por último aos outros arquivos; sem ele, tudo volta para a base sintética. O resumo vai para um banco
+# próprio (`curitiba_ilum_real`), para não se misturar com o sintético: crie-o e rode as migrations nele.
 services:
   api:
     environment:
-      DATABASE_URL: ${SOURCE_DATABASE_URL:?preencha SOURCE_DATABASE_URL no .env}
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/curitiba_ilum_real
+  job:
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/curitiba_ilum_real
+      SOURCE_DATABASE_URL: ${SOURCE_DATABASE_URL:?preencha SOURCE_DATABASE_URL no .env}

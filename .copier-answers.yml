@@ -9,7 +9,7 @@ extra_persistence: []
 include_dependabot: true
 include_docker: true
 include_http_api: true
-include_job: false
+include_job: true
 include_lambda: false
 include_performance: true
 include_release_automation: true
@@ -20,6 +20,7 @@ include_telemetry: true
 include_webhook: false
 include_websocket: false
 include_worker: false
+job_deploy: container
 language: node
 messaging: none
 observability: none

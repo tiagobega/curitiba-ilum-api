@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** A opcao que abre toda sessao do Postgres em modo leitura, crua ou codificada na URL. */
+const READ_ONLY_URL = /default_transaction_read_only(=|%3D)on/i;
+
 const schema = z.object({
   STAGE: z.enum(['DEV', 'HOMOLOG', 'PROD', 'TEST']).default('DEV'),
   SERVICE_NAME: z.string().min(1).default('curitiba-ilum-api'),
@@ -55,7 +58,23 @@ const schema = z.object({
   OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
   BASIC_AUTH_USERNAME: z.string().min(1),
   BASIC_AUTH_PASSWORD: z.string().min(32),
-  DATABASE_URL: z.string().min(1),
+  // A base propria do servico: resumo mensal do pavimento e tabelas da plataforma (ADR 0005).
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (url) => !READ_ONLY_URL.test(url),
+      'DATABASE_URL e a base propria, com escrita. A base de origem vai em SOURCE_DATABASE_URL.',
+    ),
+  // A base de origem do pavimento, de outro time. So o job a usa. A URL precisa abrir a sessao em modo
+  // leitura, para que um erro de codigo nao consiga gravar la (ADR 0001).
+  SOURCE_DATABASE_URL: z
+    .string()
+    .refine(
+      (url) => READ_ONLY_URL.test(url),
+      'Adicione ?options=-c%20default_transaction_read_only%3Don.',
+    )
+    .optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   // Cidade servida pelo modulo pavement: codigo IBGE de 7 digitos. O padrao e Curitiba.
   PAVEMENT_IBGE_CODE: z

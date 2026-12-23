@@ -52,6 +52,21 @@ export function createContainer() {
   lifecycle.registerShutdown('postgres', () => database.close());
   const { unitOfWork } = database;
 
+  // A base de origem do pavimento (ADR 0005): so o job a usa, entao a conexao nasce no primeiro uso.
+  let source: PostgresDatabase | undefined;
+  const sourceDatabase = (): PostgresDatabase => {
+    if (source !== undefined) return source;
+    if (environment.SOURCE_DATABASE_URL === undefined) {
+      throw new Error('SOURCE_DATABASE_URL is required to refresh the pavement summary.');
+    }
+    source = new PostgresDatabase(
+      { connectionString: environment.SOURCE_DATABASE_URL, poolMax: 2 },
+      logger,
+    );
+    lifecycle.registerShutdown('postgres-source', () => source?.close());
+    return source;
+  };
+
   const readiness = new ReadinessService(
     [database.readinessProbe()],
     environment.READINESS_TIMEOUT_MS,
@@ -100,6 +115,7 @@ export function createContainer() {
     lock,
     shutdown: () => lifecycle.shutdown(),
     database,
+    sourceDatabase,
     relay,
     authentication,
     docsAuthentication,

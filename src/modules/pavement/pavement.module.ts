@@ -1,4 +1,6 @@
 import type { Clock } from '../../core/contracts/clock.js';
+import type { Logger } from '../../core/contracts/logger.js';
+import type { UnitOfWork } from '../../core/contracts/unit-of-work.js';
 import { ListDivisionExtentsUseCase } from './application/list-division-extents.usecase.js';
 import { ListDivisionsUseCase } from './application/list-divisions.usecase.js';
 import { ListReferenceMonthsUseCase } from './application/list-reference-months.usecase.js';
@@ -8,10 +10,14 @@ import { ListStreetsUseCase } from './application/list-streets.usecase.js';
 import { ListDivisionChangesUseCase } from './application/list-division-changes.usecase.js';
 import { ListBandChangesUseCase } from './application/list-band-changes.usecase.js';
 import { ListAlertsUseCase } from './application/list-alerts.usecase.js';
+import { RefreshSummaryUseCase } from './application/refresh-summary.usecase.js';
 // intelicity:usecase-imports
 import { pavementHttp } from './adapters/inbound/http/pavement.http.js';
+import { pavementJobs } from './adapters/inbound/jobs/pavement.jobs.js';
 // intelicity:channel-imports
 import type { PavementQualityRepository } from './domain/ports/pavement-quality.repository.js';
+import type { PavementSourceRepository } from './domain/ports/pavement-source.repository.js';
+import type { PavementSummaryRepository } from './domain/ports/pavement-summary.repository.js';
 // intelicity:port-imports
 
 /**
@@ -20,6 +26,10 @@ import type { PavementQualityRepository } from './domain/ports/pavement-quality.
  */
 export interface PavementDependencies {
   readonly pavementQualityRepository: PavementQualityRepository;
+  readonly pavementSourceRepository: PavementSourceRepository;
+  readonly pavementSummaryRepository: PavementSummaryRepository;
+  readonly unitOfWork: UnitOfWork;
+  readonly logger: Logger;
   readonly clock: Clock;
   /** Teto de linhas de uma resposta sem paginacao: segmentos, extensoes e ruas (ADRs 0002 a 0004). */
   readonly maxSegmentPieces: number;
@@ -57,6 +67,11 @@ function createUseCases(deps: PavementDependencies) {
       deps.clock,
       deps.maxSegmentPieces,
     ),
+    refreshSummary: new RefreshSummaryUseCase(
+      deps.pavementSourceRepository,
+      deps.pavementSummaryRepository,
+      deps.unitOfWork,
+    ),
     // intelicity:usecases
   };
 }
@@ -74,6 +89,7 @@ export function createPavement(deps: PavementDependencies) {
     name: 'pavement',
     usecases,
     http: pavementHttp(usecases),
+    jobs: pavementJobs(usecases, deps.logger),
     // intelicity:channels
   };
 }

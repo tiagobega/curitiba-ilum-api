@@ -36,6 +36,17 @@ export const NO_COMPARISON: BandChangeSummary = {
   changes: [],
 };
 
+/** Desempate de transicoes com a mesma extensao: a que termina pior primeiro. Fixa a ordem da resposta. */
+export function compareTransitions(
+  a: { readonly from: QualityBand; readonly to: QualityBand },
+  b: { readonly from: QualityBand; readonly to: QualityBand },
+): number {
+  return (
+    QUALITY_BANDS.indexOf(b.to) - QUALITY_BANDS.indexOf(a.to) ||
+    QUALITY_BANDS.indexOf(a.from) - QUALITY_BANDS.indexOf(b.from)
+  );
+}
+
 function directionOf(from: QualityBand, to: QualityBand): ChangeDirection | null {
   const levels = QUALITY_BANDS.indexOf(to) - QUALITY_BANDS.indexOf(from);
   if (Math.abs(levels) < MIN_LEVELS) return null;
@@ -69,7 +80,8 @@ export function summarizeBandChanges(transitions: readonly StreetTransition[]): 
       (a, b) =>
         CHANGE_DIRECTIONS.indexOf(a.direction) - CHANGE_DIRECTIONS.indexOf(b.direction) ||
         b.meters - a.meters ||
-        (a.street ?? '').localeCompare(b.street ?? '', 'pt-BR'),
+        (a.street ?? '').localeCompare(b.street ?? '', 'pt-BR') ||
+        compareTransitions(a, b),
     ),
   };
 }

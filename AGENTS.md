@@ -80,6 +80,11 @@ An error never carries an HTTP status: it extends a category of `src/core/errors
 translates it. Ports express domain queries, not CRUD. When a use case writes state and announces a
 fact, both go in one `unitOfWork.run(...)`, and the event goes through the outbox. Read `docs/padroes/05-erros.md` and `07-persistencia.md`.
 
+For workers, events and jobs, read `docs/padroes/09-mensageria.md`. The worker service owns the
+envelope, retry, DLQ, timeout and idempotency; jobs declare their schedule but are triggered from
+outside and run under a lock. Never log payloads, never requeue immediately, never claim exactly-once,
+and keep every event subscriber idempotent.
+
 Before adding or upgrading a dependency, run `pnpm audit:deps`. Never remove the audit step to unblock a
 delivery, and never suppress an advisory outside `.supply-chain.json` or without a reason and an expiry
 date. The procedure is in `docs/runbook.md`.

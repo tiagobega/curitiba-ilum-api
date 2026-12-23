@@ -53,6 +53,8 @@ Toda entrada tem um nome `<módulo>.<entrada>`, que é o que se passa para subir
 
 ```bash
 pnpm start:api                                    # todas as rotas de todos os módulos
+pnpm start:job conecta.reprocess-errors --since=2026-10-01   # executa e sai
+pnpm list:jobs                                     # os jobs e os horários declarados
 ```
 
 ## Documentação

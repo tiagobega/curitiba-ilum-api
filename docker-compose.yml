@@ -18,6 +18,16 @@ services:
     # API em HTTP puro para a rede, por fora do proxy.
     ports:
       - "127.0.0.1:3000:3000"
+  # Job executa e sai: o agendador do host chama, por exemplo,
+  #   docker compose run --rm job dist/composition/run-job.js <modulo>.<entrada>
+  # `docker compose run --rm job dist/composition/run-job.js --list` mostra os horarios declarados.
+  job:
+    <<: *app
+    profiles: ["jobs"]
+    # `--import` antes do resto, como na api: sem ele o driver do banco carrega antes da instrumentação
+    # e o job sai sem spans de banco. Sem OTLP configurado, não faz nada.
+    entrypoint: ["node", "--enable-source-maps", "--import", "./dist/telemetry.js"]
+    command: ["dist/composition/run-job.js", "--list"]
 
   # Dependencias de desenvolvimento, no profile `deps`: `docker compose up` sobe so a aplicacao, e
   # `docker compose up -d <servico>` sobe a dependencia para o processo que roda no host. As portas

@@ -1,4 +1,5 @@
 import type { HttpRoute } from '../apps/api/http-route.js';
+import type { JobDefinition } from '../apps/job/job-definition.js';
 
 /**
  * O que um modulo entrega ao backend (ADR 0019 da factory).
@@ -11,4 +12,5 @@ export interface ModuleDefinition {
   /** O nome do modulo, igual ao da pasta em `src/modules/`. */
   readonly name: string;
   readonly http?: readonly HttpRoute[];
+  readonly jobs?: readonly JobDefinition[];
 }

@@ -1,13 +1,20 @@
+import { readFile } from 'node:fs/promises';
 import type { Logger } from '../../../../../src/core/contracts/logger.js';
 import { PostgresDatabase } from '../../../../../src/infrastructure/persistence/postgres/connection.js';
 import { PavementQualityRepositoryPostgres } from '../../../../../src/modules/pavement/adapters/outbound/postgres/pavement-quality.repository.postgres.js';
+import { PavementSourceRepositoryPostgres } from '../../../../../src/modules/pavement/adapters/outbound/postgres/pavement-source.repository.postgres.js';
+import { PavementSummaryRepositoryPostgres } from '../../../../../src/modules/pavement/adapters/outbound/postgres/pavement-summary.repository.postgres.js';
+import { RefreshSummaryUseCase } from '../../../../../src/modules/pavement/application/refresh-summary.usecase.js';
+import { MonthLoadMismatchError } from '../../../../../src/modules/pavement/domain/errors/pavement.errors.js';
 import { QUALITY_BAND_LABELS } from '../../../../../src/modules/pavement/domain/value-objects/quality-band.vo.js';
 import { FIXTURE_DIVISIONS, FIXTURE_SEGMENTS } from '../../pavement-fixture.js';
 import { describePavementQualityContract } from './pavement-quality-contract.js';
+import { describePavementRefreshContract } from './pavement-refresh-contract.js';
 
 /**
  * Roda contra um Postgres descartavel (`docker compose up -d postgres`), NUNCA contra a base de
- * origem: o teste cria as tabelas da origem, com os tipos do dicionario, e as preenche.
+ * origem: o teste cria as tabelas da origem, com os tipos do dicionario, e as preenche. A leitura roda
+ * sobre o resumo que a carga de verdade gravou, com o SQL de `migrations/`.
  */
 const enabled = process.env.RUN_POSTGRES_INTEGRATION === '1';
 const CITY = '4106902';
@@ -104,19 +111,85 @@ async function seed(db: PostgresDatabase): Promise<void> {
   );
 }
 
-async function repository(): Promise<PavementQualityRepositoryPostgres> {
+async function repositories() {
   if (database === undefined) {
     database = new PostgresDatabase(
       { connectionString: process.env.DATABASE_URL ?? '', poolMax: 4 },
       logger,
     );
     await seed(database);
+    const sql = database.standalone();
+    await sql.query('DROP TABLE IF EXISTS pavement_piece, pavement_month, pavement_division');
+    await sql.query(await readFile('migrations/0001_pavement_summary.sql', 'utf8'));
+    await refresh(database).execute();
   }
-  return new PavementQualityRepositoryPostgres(database, CITY);
+  const db = database;
+  return {
+    db,
+    source: new PavementSourceRepositoryPostgres(() => db, CITY),
+    summary: new PavementSummaryRepositoryPostgres(db, CITY),
+    quality: new PavementQualityRepositoryPostgres(db, CITY),
+  };
+}
+
+function refresh(db: PostgresDatabase): RefreshSummaryUseCase {
+  return new RefreshSummaryUseCase(
+    new PavementSourceRepositoryPostgres(() => db, CITY),
+    new PavementSummaryRepositoryPostgres(db, CITY),
+    db.unitOfWork,
+  );
 }
 
 afterAll(async () => {
   await database?.close();
 });
 
-describePavementQualityContract('postgres', repository, { skip: !enabled });
+describePavementQualityContract('postgres', async () => (await repositories()).quality, {
+  skip: !enabled,
+});
+
+describe.skipIf(!enabled)('refresh against Postgres', () => {
+  const setBand = (db: PostgresDatabase, cor: number) =>
+    db.standalone().query(
+      `UPDATE qualidade_pav.fato_rugosidade SET cor = $1
+         WHERE osm_id = 3 AND data_filtro = '2026-10-01'`,
+      [cor],
+    );
+
+  it('notices a correction at the source and reloads only that month', async () => {
+    const { db } = await repositories();
+    expect(await refresh(db).execute()).toEqual({ loaded: [], empty: [], upToDate: 3 });
+    await setBand(db, COR.poor);
+    expect((await refresh(db).execute()).loaded.map(String)).toEqual(['2026-10']);
+    await setBand(db, COR.fair);
+    expect((await refresh(db).execute()).loaded.map(String)).toEqual(['2026-10']);
+  });
+
+  it('notices a change in the road network, which changes every month', async () => {
+    const { db } = await repositories();
+    const move = (id: number) =>
+      db
+        .standalone()
+        .query(
+          `UPDATE public.segmentos_10m SET id_div_reg = $1 WHERE osm_id = 3 AND ibge_code = $2`,
+          [id, CITY],
+        );
+    await move(21);
+    expect((await refresh(db).execute()).loaded).toHaveLength(3);
+    await move(20);
+    expect((await refresh(db).execute()).loaded).toHaveLength(3);
+  });
+
+  it('undoes the month when the sum does not match', async () => {
+    const { db, source, summary, quality } = await repositories();
+    vi.spyOn(source, 'measureEvaluatedMeters').mockResolvedValue(1);
+    const before = await summary.listLoadedMonths();
+    await expect(
+      new RefreshSummaryUseCase(source, summary, db.unitOfWork).execute({ all: true }),
+    ).rejects.toBeInstanceOf(MonthLoadMismatchError);
+    expect(await summary.listLoadedMonths()).toHaveLength(before.length);
+    expect(await quality.listReferenceMonths()).toHaveLength(3);
+  });
+});
+
+describePavementRefreshContract('postgres', repositories, { skip: !enabled });

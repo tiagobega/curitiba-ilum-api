@@ -1,6 +1,8 @@
 import type { Container } from './container.js';
 import type { ModuleDefinition } from './module-definition.js';
 import { PavementQualityRepositoryPostgres } from '../modules/pavement/adapters/outbound/postgres/pavement-quality.repository.postgres.js';
+import { PavementSourceRepositoryPostgres } from '../modules/pavement/adapters/outbound/postgres/pavement-source.repository.postgres.js';
+import { PavementSummaryRepositoryPostgres } from '../modules/pavement/adapters/outbound/postgres/pavement-summary.repository.postgres.js';
 import { createPavement } from '../modules/pavement/pavement.module.js';
 // intelicity:module-imports
 // ^ `intelicity backend add module` insere os imports dos módulos logo acima deste marcador.
@@ -17,11 +19,21 @@ import { createPavement } from '../modules/pavement/pavement.module.js';
 export function createModules(core: Container): readonly ModuleDefinition[] {
   core.logger.debug('modules.creating');
   const pavement = createPavement({
-    // A base de origem e somente leitura (ADR 0001).
+    // A API le o resumo na base propria; so o job le a origem, que e somente leitura (ADR 0005).
     pavementQualityRepository: new PavementQualityRepositoryPostgres(
       core.database,
       core.environment.PAVEMENT_IBGE_CODE,
     ),
+    pavementSourceRepository: new PavementSourceRepositoryPostgres(
+      core.sourceDatabase,
+      core.environment.PAVEMENT_IBGE_CODE,
+    ),
+    pavementSummaryRepository: new PavementSummaryRepositoryPostgres(
+      core.database,
+      core.environment.PAVEMENT_IBGE_CODE,
+    ),
+    unitOfWork: core.unitOfWork,
+    logger: core.logger,
     clock: core.clock,
     maxSegmentPieces: core.environment.PAVEMENT_SEGMENTS_MAX_ROWS,
     // intelicity:pavement-dependencies

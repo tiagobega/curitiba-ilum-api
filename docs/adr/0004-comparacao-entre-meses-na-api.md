@@ -1,6 +1,6 @@
 # ADR 0004: calcular na API o que compara meses ou ordena logradouros
 
-- Status: accepted
+- Status: accepted, com o "Caminho futuro" superseded by ADR 0005
 - Data: 2026-12-23
 - Decisores: Tiago Bega
 

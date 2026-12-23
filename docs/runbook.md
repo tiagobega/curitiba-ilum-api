@@ -106,3 +106,30 @@ A autorizacao e negada por omissao: rota que nao declara quem pode chama-la resp
 se a rota declara `authorization` (Node) ou `dependencies=[Depends(...)]` (Python). Rota
 deliberadamente aberta precisa de `PUBLIC` explicito. O gate de arquitetura reprova a omissao
 antes do deploy.
+
+## Resumo mensal do pavimento
+
+As rotas leem um resumo na base própria (`DATABASE_URL`), gravado pelo job `pavement.refresh-summary` a
+partir da origem (`SOURCE_DATABASE_URL`). A decisão está na
+[ADR 0005](adr/0005-base-propria-com-resumo-mensal.md).
+
+**Primeira instalação**
+
+1. Crie o banco próprio e um usuário com permissão de escrita nele.
+2. Rode `pnpm db:migrate` com `DATABASE_URL` apontando para ele. Nunca para a origem.
+3. Rode o job uma vez. Ele carrega todo o histórico:
+   `docker compose run --rm job dist/composition/run-job.js pavement.refresh-summary`.
+4. Agende o mesmo comando para rodar todo dia. `run-job.js --list` mostra o horário declarado, em UTC.
+
+**Diagnóstico**
+
+| Sintoma | O que verificar |
+| --- | --- |
+| Todas as rotas respondem 404 `NO_PAVEMENT_DATA` | o job nunca terminou com sucesso |
+| O mês novo não aparece | a última execução: `pavement.summary_refreshed` lista os meses carregados |
+| Aviso `pavement.source_month_empty` | a origem anuncia o mês, mas ele não tem trechos, ou `data_filtro` não é dia 1º |
+| `job.failed` com `MonthLoadMismatchError` | a origem mudou durante a leitura; rode de novo. Se repetir, investigue antes de forçar |
+| `job.skipped` | outra execução está em andamento. O bloqueio de uma execução interrompida expira em 2 h |
+| O serviço não sobe e cita `DATABASE_URL` | a URL da origem ficou na variável antiga: mova para `SOURCE_DATABASE_URL` |
+
+`--month=AAAA-MM` recarrega um mês, e `--all` refaz tudo. A falha em um mês não desfaz os já carregados.
